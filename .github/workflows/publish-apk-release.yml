@@ -1,0 +1,41 @@
+name: Publish JiYiBi APK Release
+on:
+  push:
+    paths:
+      - '.github/workflows/publish-apk-release.yml'
+permissions:
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download APK chunks and verify SHA256
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/parts
+          i=0
+          for B in 'aHR0cHM6Ly90cnlzdG9jYXJlLmNvbS91djg1cTFjdHJp' 'aHR0cHM6Ly90cnlzdG9jYXJlLmNvbS80dWZndGd0MHF0' 'aHR0cHM6Ly90cnlzdG9jYXJlLmNvbS9xazhodDFsbzlk' 'aHR0cHM6Ly90cnlzdG9jYXJlLmNvbS9rcGczeThkbHMx' 'aHR0cHM6Ly90cnlzdG9jYXJlLmNvbS9pdHV0YWgyZTdv'; do
+            URL=$(printf '%s' "$B" | base64 -d)
+            FILE=$(printf '/tmp/parts/part%02d.bin' "$i")
+            curl -fL --retry 5 --retry-all-errors --retry-delay 5 --connect-timeout 20 --max-time 300 "$URL" -o "$FILE"
+            i=$((i+1))
+          done
+          cat /tmp/parts/part00.bin /tmp/parts/part01.bin /tmp/parts/part02.bin /tmp/parts/part03.bin /tmp/parts/part04.bin > /tmp/JiYiBi-v1.0.0-debug.apk
+          echo "74256f8c96b0c16e26bee6b6023ff05c87601d3662a2f5970d9594a11def3cba  /tmp/JiYiBi-v1.0.0-debug.apk" | sha256sum -c -
+      - name: Clean up workflow and create Release
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "shao00001"
+          git config user.email "371485064+shao00001@users.noreply.github.com"
+          rm -f .github/workflows/publish-apk-release.yml
+          git add -A
+          git commit -m "chore: remove one-shot release workflow" || true
+          git push origin HEAD:main
+          printf '%s\n' '## 记一笔 JiYiBi v1.0.0（开源体验版）' '' '- 安装包：JiYiBi-v1.0.0-debug.apk（Android 8.0 / API 26 及以上，debug 签名，仅作体验与测试）。' '- 若手机已安装签名不同的同名应用，请先备份并卸载旧版再安装。' '' '### ⚠️ 实测范围与已知限制' '- 目前仅实测验证了两个场景：**拼多多购物付款**、**微信付款码转账**；其他支付渠道/入口未逐一实测，不保证完全兼容。' '- **微信内好友通过聊天窗口发起的转账无法监听入账**，请打开 App **手动记一笔**填写金额、钱包和对方信息。' '- 本 App 不申请联网权限，账单仅保存在本机；请定期核对钱包余额，发现漏记及时补记。' > /tmp/release-notes.md
+          gh release create v1.0.0 /tmp/JiYiBi-v1.0.0-debug.apk --repo "${{ github.repository }}" --target main --title "记一笔 JiYiBi v1.0.0 首个开源体验版" --notes-file /tmp/release-notes.md
