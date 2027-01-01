@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">记一笔</string>
+    <string name="island_accessibility_label">顶部灵动岛</string>
+    <string name="island_accessibility_desc">用来把付款灵动岛画到屏幕最顶端，并检测通知栏是否下拉、是否有其他超级岛正在显示（只看窗口位置，不读取任何屏幕内容），以便自动隐藏或让位。</string>
+</resources>

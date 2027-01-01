@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>记一笔 · 多钱包 / 收支 / 转账 实机截图</title>
+<style>
+  :root { --stage:#0b0e14; --ink:#eef2f8; --soft:#8b96a8; --line:#1e2735; --cobalt:#4176e6; --tint:#c0d0ee; }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  body { background:var(--stage); color:var(--ink); font-family:"PingFang SC","Microsoft YaHei",system-ui,sans-serif; padding:40px 28px 72px; -webkit-font-smoothing:antialiased; }
+  .wrap { max-width:1280px; margin:0 auto; }
+  header { display:flex; align-items:flex-end; justify-content:space-between; gap:20px; flex-wrap:wrap; margin-bottom:8px; }
+  h1 { font-size:22px; font-weight:500; letter-spacing:.2px; }
+  .sub { color:var(--soft); font-size:13px; line-height:1.7; margin-top:8px; max-width:800px; }
+  .tags { display:flex; gap:8px; flex-wrap:wrap; }
+  .tag { font-size:11.5px; color:#b9c4d6; border:1px solid var(--line); border-radius:999px; padding:5px 11px; }
+  .tag b { color:var(--cobalt); font-weight:500; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(280px,1fr)); gap:36px 28px; margin-top:34px; justify-items:center; }
+  figure { width:100%; max-width:320px; }
+  .shot { width:100%; border-radius:22px; border:1px solid var(--line); display:block; background:#000; }
+  figcaption { margin-top:14px; font-size:13px; color:var(--soft); line-height:1.75; }
+  figcaption b { display:block; color:var(--ink); font-weight:500; font-size:14px; margin-bottom:3px; }
+  .note { margin-top:44px; border-top:1px solid var(--line); padding-top:22px; font-size:12.5px; color:var(--soft); line-height:1.9; }
+  .note b { color:var(--ink); font-weight:500; }
+  code { font-family:ui-monospace,Consolas,monospace; font-size:12px; color:#b9c4d6; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>记一笔 · 多钱包 / 收支 / 转账 实机截图</h1>
+      <p class="sub">模拟器截图（Pixel_10_API37 · Android 17）。在原有 DeepSeek DESIGN.md 玻璃语言上新增：多钱包与实时余额（"还剩多少"）、支出 / 收入 / 转账三种流向、转给他人与钱包互转、通知里的转账与收款识别；以及账本翻面后的「存一笔」页面与存钱统计（一共存下多少）。示例账本 8 笔：今日支出 50.80、今日收入 1,500.00、四个钱包合计还剩 5,387.30；示例存钱罐 3 笔共 185.00。</p>
+    </div>
+    <div class="tags">
+      <span class="tag"><b>cobalt</b> #4176E6</span>
+      <span class="tag"><b>sky</b> #BECFEA</span>
+      <span class="tag"><b>glass</b> #EBF2F9</span>
+      <span class="tag"><b>ink</b> #1E232C</span>
+    </div>
+  </header>
+
+  <div class="grid">
+    <figure>
+      <img class="shot" src="01_home.png" alt="账本首页">
+      <figcaption><b>1 · 账本首页</b>顶部汇总今日支出 / 今日收入 / 昨天 / 预算进度；新增「钱包」横滑卡片：四个钱包各自还剩多少 + 合计还剩 ¥5,387.30，点卡片校准余额，右上「＋ 新钱包」新增；列表区分支出（深色 -）、收入（钴蓝 +）、钱包互转（灰色 ¥，不计支出）。「今日支出」日期后的翻转小图标提示可翻面：轻点金额区域，整页绕 Y 轴翻到背面的「存一笔」页。</figcaption>
+    </figure>
+    <figure>
+      <img class="shot" src="05_detail.png" alt="单笔详情">
+      <figcaption><b>2 · 单笔详情（Haze 玻璃）</b>所有底部面板统一从底部弹性升起、遮罩淡入，关闭时加速下落；「支付方式」升级为钱包选择（微信零钱 / 支付宝余额 / 银行卡 / 现金 / 自定义），收入与转账按类型展示对应字段，删除仍为「按住删除」蓄力确认。</figcaption>
+    </figure>
+    <figure>
+      <img class="shot" src="06_add.png" alt="手动记一笔">
+      <figcaption><b>3 · 手动记一笔</b>右下角 + 打开同一套玻璃面板：顶部新增「支出 / 收入 / 转账」三选一；支出与收入各自有分类网格，支付方式换成钱包选择；金额合法才可保存。</figcaption>
+    </figure>
+    <figure>
+      <img class="shot" src="02_stats.png" alt="月度统计">
+      <figcaption><b>4 · 统计</b>口径明确：支出只算消费和转给别人的钱，钱包互转不计；新增「收入 · 结余」一行（示例：收入 1,500.00 · 结余 +1,449.20），环图 / 7 天柱图只统计支出，月份可前后切换。</figcaption>
+    </figure>
+    <figure>
+      <img class="shot" src="03_auto.png" alt="自动记账">
+      <figcaption><b>5 · 自动记账</b>本周消费笔数、自动入账率、待确认列表与规则命中次数均为真实数据，百分比与命中次数变化会滚动；确认待入账后卡片区平滑收拢，点规则行可改名、换分类、删除。</figcaption>
+    </figure>
+    <figure>
+      <img class="shot" src="09_pending.png" alt="待确认改分类">
+      <figcaption><b>6 · 待确认改分类</b>在自动页点「改一下」：选新分类并决定是否记住该商户，确认后账单转为自动入账并累计规则次数。</figcaption>
+    </figure>
+    <figure>
+      <img class="shot" src="08_rule.png" alt="新规则">
+      <figcaption><b>7 · 新规则 / 编辑规则</b>自动页右上角「+ 新规则」：填写商户名并选分类；商户为空时按钮置灰；编辑时可删除规则。</figcaption>
+    </figure>
+    <figure>
+      <img class="shot" src="07_budget.png" alt="月度预算">
+      <figcaption><b>8 · 月度预算</b>点首页预算卡片打开：支持手输金额和常用档位，保存后首页进度与百分比立即更新并持久化。</figcaption>
+    </figure>
+    <figure>
+      <img class="shot" src="04_guide.png" alt="权限引导">
+      <figcaption><b>9 · 权限引导</b>保留真实权限状态与 Shizuku 一键授权；底部原来的「试一笔」弹窗演示入口改为去账本记一笔。</figcaption>
+    </figure>
+    <figure>
+      <img class="shot" src="10_guide_data.png" alt="权限页底部与账本数据">
+      <figcaption><b>10 · 账本数据管理</b>权限页底部新增本地数据卡片：可恢复示例账本，「按住清空账本」需长按 1 秒才会清空记录（规则和预算保留），避免误触。</figcaption>
+    </figure>
+    <figure>
+      <img class="shot" src="11_transfer.png" alt="转账面板">
+      <figcaption><b>11 · 转账：钱包互转 / 转给别人</b>「从」选自己的钱包，「到」可选另一个钱包或「其他人」；金额下方实时显示「微信零钱 这笔之后还剩 ¥369.20」（"还剩多少"预览，不够会变红）；选「其他人」后出现对方姓名输入。钱包互转不影响支出和预算，转给别人计入支出。</figcaption>
+    </figure>
+    <figure>
+      <img class="shot" src="12_wallet.png" alt="编辑钱包">
+      <figcaption><b>12 · 钱包管理（余额校准）</b>点任意钱包卡片打开：显示记录数与当前余额，可改名、改类型、按实际余额校准（只反推起始余额，历史记录不动），有账目在用的钱包会提示先迁移才能删除。</figcaption>
+    </figure>
+    <figure>
+      <img class="shot" src="13_island_transfer.png" alt="转账灵动岛">
+      <figcaption><b>13 · 灵动岛识别转账 / 收款</b>通知解析新增方向：向他人转账识别为「转给 李雷 ¥50.00」（计入支出），「张三向你转账」识别为收入入账；标题下方固定一行「扣款 / 入账 + 钱包」直接选从哪个钱包出，确认卡不显示分类 chip，只保留「不是这笔 / 就这么记」。</figcaption>
+    </figure>
+    <figure>
+      <img class="shot" src="14_island_alipay.png" alt="支付宝支出灵动岛">
+      <figcaption><b>14 · 支付宝支出：只列支付宝钱包</b>标题直接显示商户 + 金额（牛肉面馆 ¥32.00），「扣款」一行只出现支付宝类钱包（支付宝余额），不会混入微信零钱 / 银行卡 / 现金；卡片比旧版一像素不差（支出 468px、单行卡片 347px，与旧版 348px 对齐）。</figcaption>
+    </figure>
+    <figure>
+      <img class="shot" src="15_island_wallets.png" alt="微信多个钱包可选">
+      <figcaption><b>15 · 同一渠道多个钱包可选</b>微信下若有两个微信类钱包（微信零钱、微信零钱通），卡片里并排出现且可横滑；点选「微信零钱通」再点「就这么记」，这笔账就记到选中的钱包（实测入账 walletId = 微信零钱通）。</figcaption>
+    </figure>
+    <figure>
+      <img class="shot" src="16_save.png" alt="存一笔">
+      <figcaption><b>16 · 存一笔（账本翻面）</b>点「今日支出」后整页 3D 翻面到背面：左上标题变为「存一笔」（不再显示记一笔），顶部存钱罐汇总一共存下 ¥185.00 / 已存 3 笔 / 目标达成 19%；下方镜像正面结构——存钱目标卡、存一笔表单、存钱记录。底部 dock 从 4 项挤开成只有「账本 / 统计」两项；再点顶部存钱罐金额或左上返回即翻回「记一笔」。</figcaption>
+    </figure>
+    <figure>
+      <img class="shot" src="17_save_stats.png" alt="存钱统计">
+      <figcaption><b>17 · 存钱统计（记录存了多少）</b>存一笔模式下的「统计」只统计存下的钱：一共存下 ¥185.00、本月存下 / 平均每笔 / 最多一笔三格、最近 7 天存入节奏柱图、从哪个钱包省下的占比条与存钱目标进度；dock 仍只有两项且「统计」高亮，点「账本」回到存一笔页，不会切回记一笔。</figcaption>
+    </figure>
+    <figure>
+      <img class="shot" src="18_save_goal.png" alt="存钱目标面板">
+      <figcaption><b>18 · 改目标</b>点「改目标」或目标卡打开玻璃面板：目标名字 + 目标金额（可手输或点 ¥500 / ¥1000 / ¥2000 / ¥5000），保存后首页目标卡与统计页进度实时更新；目标只是给自己看的进度条，不改动钱包余额。</figcaption>
+    </figure>
+    <figure>
+      <img class="shot" src="19_save_form.png" alt="存一笔表单">
+      <figcaption><b>19 · 存一笔：填好金额</b>金额支持手输与 ¥10 / ¥20 / ¥50 / ¥100 快捷档；下方选「从哪个钱包省下的」和「为了什么（选填）」；填好即预览「存下后累计 ¥205.00 · 达成 21%」，主按钮变为可点的「存下 ¥20.00」，首屏无需滚动即可点到。</figcaption>
+    </figure>
+    <figure>
+      <img class="shot" src="20_save_records.png" alt="存钱记录">
+      <figcaption><b>20 · 存钱记录</b>向下滚动是「存钱记录」：每笔显示备注首字、时间、从哪个钱包省下、+金额与「存下」标签，合计与笔数写在分区标题右侧；浮层 dock 为玻璃材质，记录从玻璃下方透出。</figcaption>
+    </figure>
+    <figure>
+      <img class="shot" src="21_save_detail.png" alt="存款详情">
+      <figcaption><b>21 · 一笔存款详情 / 按住删除</b>点任意记录打开详情面板：金额、备注、来源钱包、存入时间；删除沿用全局「按住删除」蓄力确认（长按 1 秒填充后才删除），避免误触。</figcaption>
+    </figure>
+    <figure>
+      <img class="shot" src="22_save_added.png" alt="存下之后">
+      <figcaption><b>22 · 存下之后</b>点「存下 ¥20.00」后：输入框清空，顶部累计滚动到 ¥205.00、已存 4 笔 / 达成 21%，目标卡还差金额同步从 ¥815.00 降到 ¥795.00，新记录以 animateItem 插入列表顶部并持久化到本地账本。</figcaption>
+    </figure>
+    <figure>
+      <img class="shot" src="23_save_plan.png" alt="定期存钱计划面板">
+      <figcaption><b>23 · 定期存钱计划</b>在存一笔页选中钱包后点计划条打开玻璃面板：每次金额（手输或 ¥100 / 200 / 300 / 500）、周期「每月固定日 / 每 N 天」二选一、下次结算与扣完余额预览；「每 N 天」从设置这一刻起算满 N 天，不会深夜设置隔一小时就被扣。</figcaption>
+    </figure>
+    <figure>
+      <img class="shot" src="24_save_settled.png" alt="定期存钱到点提醒">
+      <figcaption><b>24 · 定期存钱到点了</b>到点自动从钱包扣款存入存钱罐后弹出提醒：显示来源钱包、周期、扣款金额，可点「退回银行卡」把这笔放回原钱包（余额与存钱罐统计同步恢复）。</figcaption>
+    </figure>
+    <figure>
+      <img class="shot" src="25_save_notice_reopen.png" alt="后台扣款后重开仍弹提醒">
+      <figcaption><b>25 · 后台到点扣款，重开仍会提醒</b>App 退到后台被系统回收后，系统闹钟到点仍会叫醒扣款并发通知栏提醒；再次打开记一笔时，未确认的提醒从账本持久化数据里恢复并直接弹出，不必担心错过。</figcaption>
+    </figure>
+    <figure>
+      <img class="shot" src="26_save_redeposit.png" alt="已退回记录可重新存下">
+      <figcaption><b>26 · 已退回可「重新存下」</b>打开已退回的定期存款详情：显示来源钱包、方式、存入时间与「已退回」状态；反悔可点「重新存下 ¥300.00」按原金额再扣一次，也可按住删除或关闭。</figcaption>
+    </figure>
+    <figure>
+      <img class="shot" src="27_save_plan_input.png" alt="每 N 天直接输入天数">
+      <figcaption><b>27 · 每 N 天可直接输入天数</b>「每 N 天」中间的 N 可点进去直接键入 1–365（示例输入 65 天），文案与「下次结算」预览实时更新为 4 月 29 日 周四；两侧保留 − / + 与 7 / 14 / 30 / 60 天快捷档。</figcaption>
+    </figure>
+    <figure>
+      <img class="shot" src="28_save_stats_plans.png" alt="存钱统计页的定期计划卡片">
+      <figcaption><b>28 · 存钱统计 · 定期存钱计划</b>存钱统计页新增「定期存钱计划」卡片，不用在表单里选中也能看到每个钱包的周期、每次金额与下次结算日；统计只计未退回的记录（示例：6 笔共 ¥1,085.00，2 笔已退回不计入）。</figcaption>
+    </figure>
+    <figure>
+      <img class="shot" src="29_calendar_open.png" alt="点击月份胶囊弹出小日历">
+      <figcaption><b>29 · 月份胶囊弹出小日历</b>点统计页月份文字展开磨砂玻璃小日历：从胶囊文字位置生长展开，圆角由胶囊弧度收拢为 24dp 卡片圆角，小箭头同步旋转朝上，胶囊描边变钴蓝。</figcaption>
+    </figure>
+    <figure>
+      <img class="shot" src="30_calendar_month_bills.png" alt="日历内切换月份与账单圆点">
+      <figcaption><b>30 · 快速定位有账单的月份</b>日历内左右切月按方向同轴滑入滑出，5/6 行高度弹簧平滑过渡；有账单的日子下方标钴蓝小圆点，今天带细环，未来日期自动置灰不可选。</figcaption>
+    </figure>
+    <figure>
+      <img class="shot" src="31_calendar_day_selected.png" alt="选中的日期高亮">
+      <figcaption><b>31 · 选中日期高亮</b>点选某日立即填充为实心钴蓝圆、白字显示，稍作停顿看清选择后日历自动收回胶囊；底部「整月」「今天」可一键切回整月视图或回到今天。</figcaption>
+    </figure>
+    <figure>
+      <img class="shot" src="32_calendar_day_stats.png" alt="选中日期后的当日收支统计">
+      <figcaption><b>32 · 单日收支联动统计</b>选中 1 月 1 日后胶囊变为「1 月 1 日」，支出、收入结余、与前一天对比、分类环图与常付款方全部切换为当日口径；此时胶囊两侧箭头按天步进。</figcaption>
+    </figure>
+  </div>
+
+  <div class="note">
+    <b>存一笔 · 翻面：</b>账本首页的「今日支出」英雄区是翻面触发器——点它整页绕 Y 轴翻转 180°（640ms，0.5/0/0.2/1 曲线，cameraDistance 16×density，翻面中叠一层随 sin 角度淡入淡出的磨砂纸面并轻微缩到 0.94 再还原，90° 处切换正反面；旋转角只在 graphicsLayer 里读取，不逐帧重组页面）。存一笔是账本页的「背面」：翻开后一直留在这一面，切去统计再回来仍是存一笔，不会自己切回记一笔；标题栏是「‹ 存一笔」，离开只有三种明确方式：再点顶部存钱罐金额、点左上返回、按系统返回键，都会翻回正面。存一笔模式下的统计是与记账统计完全独立的存钱统计，只记录「存了多少」。<br>
+    <b>dock 挤开：</b>进入存一笔模式后底部 dock 从 4 项收到 2 项——「自动 / 权限」两个入口被往右挤出去（权重从 1 收到 0、内容右移 46dp 并淡出、被胶囊圆角裁切），「账本 / 统计」两项跟着变宽，钴蓝滑块弹簧跟随；整个过渡由一个 <code>dockExtra</code> 0→1 弹簧驱动，<code>slots = 2 + 2×extra</code>、<code>unit = (W − gap×(slots−1)) / (slots+0.9)</code>，滑块位置与宽度同步动画。浮动记一笔按钮（+）随之缩出，翻回记一笔时再弹回。<br>
+    <b>数据：</b><code>Saving(id, amountCents, note, walletId, epochMillis)</code> 存进 <code>Ledger.savings</code>，目标为 <code>savingGoalCents / savingGoalName</code>，与账本共用 SharedPreferences <code>jiyibi_ledger</code> 的 <code>data_v2</code>（新增键 <code>savings / savingGoalCents / savingGoalName</code>，旧数据缺省为空列表 + 默认目标 ¥1,000 / 心愿目标）。存下的钱只记在存钱罐，不改动任何钱包余额，也不进入支出 / 预算 / 记账统计口径。示例数据 3 笔：少喝一杯奶茶 15.00、这周没打车 60.00、家教工资存一半 110.00，合计 185.00，目标 ¥1,000「换一副降噪耳机」。<br>
+    <b>实现落点：</b>翻面容器与 dock 在 <code>ui/JiYiBiApp.kt</code>，存一笔页 <code>ui/screens/SaveScreen.kt</code>，存钱统计 <code>ui/screens/SaveStatsScreen.kt</code>，目标 / 详情面板在 <code>ui/screens/Overlays.kt</code>，模型与持久化在 <code>ui/AppData.kt</code> / <code>ui/Ledger.kt</code>，标题栏（可带返回箭头与自定义标题）在 <code>ui/screens/Common.kt</code>，翻转图标在 <code>ui/components/DsUi.kt</code>。
+  </div>
+
+  <div class="note">
+    <b>多钱包 · 收支 · 转账：</b>数据模型从单一流水升级为 <code>TxKind(支出/收入/转账) + Wallet(类型/起始余额) + peer(对方)</code>。钱包<code>balance = 起始余额 + 流水</code>实时推导：支出/转出扣减，收入/转入累加，内部转账两边同时变动且不计入支出与预算；「转给他人」计入支出并记录对方。旧账本 <code>data_v1</code> 自动迁移到 <code>data_v2</code>：按原 <code>account</code>（微信零钱 / 支付宝余额 / 银行卡）匹配到默认钱包，并为每个钱包补上起始余额，历史记录一条不改。通知解析新增 <code>INCOME / TRANSFER</code> 方向与对方名提取（向 XX 转账 / XX 向你转账 / 收款），噪声表继续过滤退款、待支付、积分、理财搬运等；灵动岛按方向展示「转给 XX / XX 转入 / 渠道支付」，确认即入账到该渠道默认钱包。统计口径：支出只含消费与对外转账，收入单列并计算结余。解析逻辑配了 6 个单元测试（<code>NotifyParserTest</code>），全部通过。<br>
+    <b>本次补全：</b>本地持久化（SharedPreferences + JSON，账本 / 规则 / 预算跨进程保留）；手动记账与删除；单笔详情编辑（分类、支付方式、备注、自动规则）；待确认账单确认入账与记住商户；规则增删改与启停；统计页全部改为实时聚合且支持切月；预算可编辑；首页搜索；灵动岛分类与自动规则、商户记忆打通。所有新增界面复用了同一套 <code>DsTopBar / SectionHeader / SurfaceCard / DsTextField / DsChip / DarkPill / GhostPill / GlassSheet</code> 组件与颜色令牌，移除了旧的付款弹窗演示 <code>PaymentPopup</code>。<br>
+    <b>动效优化（遵循 DESIGN.md 的克制原则）：</b>调研 GitHub 后接入 <code>morozione/compose-rolling-text v1.1.0</code>（Apache-2.0，兼容 Compose BOM 2026.06+）用于金额 / 占比的里程表滚动，420ms 强调缓动；其余全部使用 Compose 官方动画：页面切换为 10% 位移的同轴滑动 + 淡入淡出；GlassSheet 统一弹性升起 / 加速退出；底部 dock 保留滑块弹簧与 1.07 拉伸；按钮与 chips 按下 0.97 缩放反馈、开关滑块弹簧位移；账本行使用 <code>animateItem</code> 增删位移，自动页区块 <code>animateContentSize</code> 收拢；统计环图与柱图统一 620–640ms 强调缓动生长。避免弹跳、粒子、全屏 Lottie 等与静谧玻璃语言冲突的重动效。<br>
+    <b>Stringers（stringers.io）评估：</b>它是面向 AI 编程智能体的移动 App 资源库（MIT，2.7k★），内含 100 个真机微交互模板，但源码只有 SwiftUI 与 Expo/React Native 两套，没有 Kotlin/Compose 或 Gradle 依赖，无法直接接入本安卓工程；绝大多数的 3D 卡片、Shader、粒子、AI 光球也与 DESIGN.md 克制的玻璃语言冲突。已手工移植其中最适合的一项 <code>hold-to-confirm-fill-button</code> 的思路为 <code>HoldToConfirmPill</code>：交易删除、规则删除、清空账本统一改为按住 1 秒、危险色从左向右填充、提前松手回弹取消，按钮同时轻微收缩；去掉了原版的红色波浪、刻度和震屏。<br>
+    <b>实现落点</b>：JiYiBi/app/src/main/kotlin/com/jiyibi/app · 数据与持久化在 <code>ui/Ledger.kt</code>，模型与分类在 <code>ui/AppData.kt</code>，玻璃面板在 <code>ui/screens/Overlays.kt</code>，动效令牌、滚动金额与按住确认在 <code>ui/components/Motion.kt</code>，设计令牌在 <code>ui/theme/Color.kt</code>，通用组件在 <code>ui/components/DsUi.kt</code>。
+  </div>
+</div>
+</body>
+</html>

@@ -1,0 +1,77 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Art is authored on a 148 grid, then mapped to 108 by scale 0.625 + translate(5.25, 12.4375).
+         Everything stays inside the 66dp safe circle. -->
+    <group
+        android:scaleX="0.625"
+        android:scaleY="0.625"
+        android:translateX="5.25"
+        android:translateY="12.4375">
+
+        <!-- flip arrow over the card -->
+        <path
+            android:fillColor="#00000000"
+            android:pathData="M46,40 Q78,14 110,40"
+            android:strokeColor="#152443"
+            android:strokeWidth="4.5"
+            android:strokeLineCap="round" />
+        <path
+            android:fillColor="#00000000"
+            android:pathData="M107,31 L110,40 L101,40"
+            android:strokeColor="#152443"
+            android:strokeWidth="4.5"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round" />
+
+        <!-- soft drop shadow under the folded card -->
+        <group android:translateX="1.8" android:translateY="3.2">
+            <path
+                android:fillColor="#152443"
+                android:fillAlpha="0.10"
+                android:pathData="M40,58 Q40,51.5 46,50 L78,42 L110,50 Q116,51.5 116,58 L116,94 Q116,100.5 110,102 L78,110 L46,102 Q40,100.5 40,94 Z" />
+        </group>
+
+        <!-- front face · cobalt (记一笔) -->
+        <path
+            android:fillColor="#4176E6"
+            android:pathData="M78,42 L46,50 Q40,51.5 40,58 L40,94 Q40,100.5 46,102 L78,110 Z" />
+
+        <!-- back face · frosted white (存一笔) -->
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M78,42 L110,50 Q116,51.5 116,58 L116,94 Q116,100.5 110,102 L78,110 Z"
+            android:strokeColor="#CDD9EB"
+            android:strokeWidth="1" />
+
+        <!-- crease shading on the white face -->
+        <path
+            android:fillColor="#4176E6"
+            android:fillAlpha="0.10"
+            android:pathData="M78,42 L84,43.5 L84,108.5 L78,110 Z" />
+
+        <!-- thin ¥ on the cobalt face -->
+        <group
+            android:strokeColor="#FFFFFF"
+            android:strokeWidth="3.2"
+            android:strokeLineCap="round">
+            <path android:fillColor="#00000000" android:pathData="M49,63 L59,72" />
+            <path android:fillColor="#00000000" android:pathData="M69,63 L59,72" />
+            <path android:fillColor="#00000000" android:pathData="M59,72 L59,90" />
+            <path android:fillColor="#00000000" android:pathData="M51,78 L67,78" />
+            <path android:fillColor="#00000000" android:pathData="M51,84 L67,84" />
+        </group>
+
+        <!-- thin plus on the white face (存下一笔) -->
+        <group
+            android:strokeColor="#4176E6"
+            android:strokeWidth="3.2"
+            android:strokeLineCap="round">
+            <path android:fillColor="#00000000" android:pathData="M97,69 L97,83" />
+            <path android:fillColor="#00000000" android:pathData="M90,76 L104,76" />
+        </group>
+    </group>
+</vector>

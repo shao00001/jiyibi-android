@@ -1,0 +1,689 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>记一笔 · 安卓前端草图 v1</title>
+<style>
+:root{
+  --ink:#14171A; --ink2:#5D6672; --ink3:#9AA2AC;
+  --paper:#FBFAF7; --card:#FFFFFF; --line:#ECE8E1;
+  --accent:#E4572E; --accent-s:#FDEDE7; --sage:#2F7D62; --sage-s:#E7F2ED;
+  --blue:#2F5FA8; --blue-s:#E8EFFB; --purple:#5B45A8; --purple-s:#EFEAFB;
+  --gold:#946200; --gold-s:#FBF1DE;
+  --stage:#101214;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--stage);color:#E9E7E3;font-family:"PingFang SC","HarmonyOS Sans SC","Microsoft YaHei","Noto Sans SC",system-ui,sans-serif;-webkit-font-smoothing:antialiased;padding:44px 32px 90px}
+.wrap{max-width:1320px;margin:0 auto}
+.head{display:flex;align-items:flex-end;justify-content:space-between;gap:24px;margin-bottom:40px;flex-wrap:wrap}
+.head h1{font-size:22px;font-weight:600;letter-spacing:.2px}
+.head p{font-size:13px;color:#8D949C;margin-top:8px;line-height:1.7}
+.legend{display:flex;gap:8px;flex-wrap:wrap}
+.lg{font-size:11.5px;padding:5px 10px;border-radius:999px;border:1px solid #2A2E33;color:#B9BEC5;display:flex;align-items:center;gap:6px}
+.dot{width:6px;height:6px;border-radius:50%;display:block}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(390px,1fr));gap:52px 36px;justify-items:center}
+.col{display:flex;flex-direction:column;align-items:center;gap:22px}
+.note{width:390px;font-size:12.5px;line-height:1.8;color:#8F969E}
+.note b{display:block;color:#E7E4DF;font-size:13.5px;font-weight:600;margin-bottom:4px}
+
+.device{width:390px;height:844px;border-radius:48px;background:#23272B;padding:9px;box-shadow:0 0 0 1px #3B4147, 0 40px 80px -24px rgba(0,0,0,.7);flex:none}
+.screen{width:100%;height:100%;border-radius:39px;background:var(--paper);overflow:hidden;position:relative;color:var(--ink)}
+.hole{position:absolute;top:17px;left:50%;transform:translateX(-50%);width:11px;height:11px;border-radius:50%;background:#14171A;z-index:9}
+.homebar{position:absolute;bottom:8px;left:50%;transform:translateX(-50%);width:120px;height:4px;border-radius:2px;background:rgba(20,23,26,.2);z-index:9}
+
+.status{height:46px;display:flex;align-items:center;justify-content:space-between;padding:6px 26px 0;font-size:13px;font-weight:500;position:relative;z-index:5}
+.sr{display:flex;align-items:center;gap:5px}
+.sig{display:flex;align-items:flex-end;gap:1.5px;height:11px}
+.sig i{width:3px;background:var(--ink);border-radius:1px;display:block}
+.sig i:nth-child(1){height:4px}.sig i:nth-child(2){height:6px}.sig i:nth-child(3){height:8px}.sig i:nth-child(4){height:11px}
+.batt{width:22px;height:11px;border:1.4px solid var(--ink);border-radius:3px;padding:1.5px;position:relative}
+.batt::after{content:"";position:absolute;right:-3.5px;top:2.5px;width:2px;height:5px;background:var(--ink);border-radius:0 1px 1px 0}
+.batt i{display:block;height:100%;width:72%;background:var(--ink);border-radius:1px}
+
+/* ---------- screen 1: payment popup ---------- */
+.paybg{position:absolute;inset:0;background:#fff;padding:30px 24px 0;text-align:center}
+.paycheck{width:58px;height:58px;border-radius:50%;background:#E9F7EF;display:grid;place-items:center;margin:26px auto 0}
+.payt{font-size:17px;font-weight:500;margin-top:14px}
+.paya{font-size:36px;font-weight:600;letter-spacing:-.5px;margin-top:6px}
+.paym{font-size:13px;color:var(--ink2);margin-top:8px}
+.paylist{margin-top:30px;border-top:1px solid #F1EEE9;padding-top:6px}
+.payrow{display:flex;justify-content:space-between;font-size:13px;color:var(--ink);padding:13px 2px;border-bottom:1px solid #F1EEE9}
+.payrow span:first-child{color:var(--ink3)}
+.scrim{position:absolute;inset:0;background:rgba(10,12,14,.45)}
+.sheet{position:absolute;left:10px;right:10px;bottom:10px;background:#fff;border-radius:30px;padding:14px 18px 16px;box-shadow:0 -24px 60px rgba(0,0,0,.22);z-index:4}
+.handle{width:36px;height:4px;border-radius:2px;background:#E3DED6;margin:0 auto 12px}
+.shead{display:flex;justify-content:space-between;align-items:flex-start}
+.t1{font-size:12px;color:var(--ink3);letter-spacing:.3px}
+.samt{font-size:34px;font-weight:600;letter-spacing:-.6px;line-height:1.15;margin-top:4px}
+.samt small{font-size:19px;font-weight:500;margin-right:2px}
+.smer{font-size:13px;color:var(--ink2);margin-top:7px;display:flex;align-items:center;gap:6px}
+.smer i{width:5px;height:5px;border-radius:50%;background:var(--sage);display:block}
+.ring{width:42px;height:42px;border-radius:50%;background:conic-gradient(var(--accent) var(--p,100%), #EFEBE4 0);display:grid;place-items:center;flex:none}
+.ring span{width:33px;height:33px;border-radius:50%;background:#fff;display:grid;place-items:center;font-size:13px;font-weight:600}
+.slabel{display:flex;justify-content:space-between;align-items:center;margin:18px 0 10px}
+.slabel b{font-size:13px;font-weight:500}
+.slabel span{font-size:12px;color:var(--ink3)}
+.cats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.cat{height:42px;border-radius:13px;border:1px solid #E8E4DC;background:#FAF9F6;display:flex;align-items:center;justify-content:center;gap:5px;font-size:13px;color:#3C434B;cursor:pointer;user-select:none}
+.cat.sel{background:var(--accent-s);border-color:var(--accent);color:#B8411C;font-weight:500}
+.cat svg{display:none;width:12px;height:12px;flex:none}
+.cat.sel svg{display:block}
+.save{display:flex;align-items:center;justify-content:space-between;gap:10px;background:#F8F6F2;border-radius:16px;padding:11px 13px;margin-top:14px}
+.st{font-size:13px;font-weight:500}
+.ss{font-size:11px;color:var(--ink3);margin-top:3px;line-height:1.5}
+.sw{width:42px;height:25px;border-radius:13px;background:#DDD8D0;position:relative;flex:none;cursor:pointer;transition:.18s}
+.sw i{position:absolute;top:2.5px;left:2.5px;width:20px;height:20px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.18);transition:.18s}
+.sw.on{background:var(--accent)}
+.sw.on i{left:19.5px}
+.acts{display:flex;gap:10px;margin-top:14px}
+.btn{height:50px;border-radius:16px;display:flex;align-items:center;justify-content:center;font-size:15px;font-weight:500;cursor:pointer;border:none;flex:1;font-family:inherit}
+.btn.ghost{background:#fff;border:1px solid var(--line);color:var(--ink2);flex:.78;font-weight:400;font-size:14px}
+.btn.ink{background:var(--ink);color:#fff;flex:1.3}
+.btn.sm{height:44px;border-radius:14px;font-size:13.5px}
+.cap{font-size:11px;color:var(--ink3);text-align:center;margin-top:11px}
+
+/* ---------- shared ---------- */
+.body{padding:0 20px 96px}
+.hd{display:flex;align-items:center;justify-content:space-between;padding:4px 0 16px}
+.brand{display:flex;align-items:center;gap:9px;font-size:16px;font-weight:600;letter-spacing:.2px}
+.logo{width:30px;height:30px;border-radius:10px;background:var(--ink);color:#fff;display:grid;place-items:center;font-size:14px;font-weight:500}
+.avatar{width:34px;height:34px;border-radius:50%;background:var(--accent-s);color:#B8411C;display:grid;place-items:center;font-size:13px;font-weight:500}
+.hd2{display:flex;align-items:flex-start;justify-content:space-between;padding:6px 0 16px;gap:12px}
+.big{font-size:22px;font-weight:600;letter-spacing:-.2px}
+.sub{font-size:12.5px;color:var(--ink3);margin-top:6px}
+.icbtn{width:36px;height:36px;border-radius:12px;background:#fff;border:1px solid var(--line);display:grid;place-items:center;flex:none;color:var(--ink2)}
+.pillbtn{font-size:12.5px;padding:8px 13px;border-radius:999px;background:var(--ink);color:#fff;flex:none;font-weight:500}
+.sect{display:flex;justify-content:space-between;align-items:center;margin:18px 0 4px;font-size:13px;font-weight:500}
+.sect span:last-child{font-size:11.5px;color:var(--ink3);font-weight:400}
+.it{display:flex;align-items:center;gap:12px;padding:9px 0}
+.ic{width:42px;height:42px;border-radius:14px;display:grid;place-items:center;font-size:15px;font-weight:500;flex:none}
+.mid{flex:1;min-width:0}
+.nm{font-size:14.5px;font-weight:500}
+.ds{font-size:11.5px;color:var(--ink3);margin-top:3px}
+.rt{text-align:right;flex:none}
+.am{font-size:14.5px;font-weight:600;font-variant-numeric:tabular-nums}
+.tg{display:inline-block;font-size:10.5px;padding:2px 6px;border-radius:6px;margin-top:4px;line-height:1.4}
+.tg.s{background:var(--sage-s);color:var(--sage)}
+.tg.a{background:var(--accent-s);color:#B8411C}
+.tg.g{background:#F1EFEA;color:var(--ink3)}
+
+/* ---------- screen 2: home ---------- */
+.hero{background:var(--ink);color:#fff;border-radius:24px;padding:18px 20px 16px;position:relative;overflow:hidden}
+.hero::after{content:"";position:absolute;right:-30px;top:-40px;width:130px;height:130px;border-radius:50%;background:rgba(228,87,46,.22)}
+.hl{font-size:12px;color:rgba(255,255,255,.62);letter-spacing:.4px}
+.ha{font-size:38px;font-weight:600;letter-spacing:-.8px;line-height:1.25;margin-top:4px;font-variant-numeric:tabular-nums}
+.ha small{font-size:20px;font-weight:500;margin-right:3px;opacity:.85}
+.hrow{display:flex;justify-content:space-between;align-items:center;margin-top:12px;font-size:11.5px;color:rgba(255,255,255,.6);position:relative;z-index:1}
+.hpill{background:rgba(255,255,255,.12);color:rgba(255,255,255,.86);padding:4px 9px;border-radius:999px;font-size:11px}
+.bud{margin-top:16px}
+.bl{display:flex;justify-content:space-between;font-size:11.5px;color:var(--ink3)}
+.bl b{color:var(--ink);font-weight:500}
+.bar{height:5px;border-radius:3px;background:#EAE6DF;margin-top:8px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--accent);border-radius:3px}
+.fab{position:absolute;right:20px;bottom:86px;width:54px;height:54px;border-radius:50%;background:var(--accent);display:grid;place-items:center;box-shadow:0 10px 24px rgba(228,87,46,.38);z-index:7}
+.tabs{position:absolute;left:0;right:0;bottom:0;height:70px;background:rgba(255,255,255,.97);border-top:1px solid var(--line);display:flex;padding:8px 8px 0;z-index:6}
+.tab{flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;font-size:10.5px;color:#A5ACB5;padding-top:4px}
+.tab svg{width:22px;height:22px}
+.tab.on{color:var(--ink);font-weight:500}
+
+/* ---------- screen 3: stats ---------- */
+.donutwrap{display:flex;justify-content:center;padding:4px 0 16px}
+.donut{width:172px;height:172px;border-radius:50%;background:conic-gradient(var(--accent) 0 42%, #2F5FA8 42% 65%, #2F7D62 65% 77%, #6B54B8 77% 88%, #E4E0D8 88% 100%);display:grid;place-items:center}
+.din{width:116px;height:116px;border-radius:50%;background:var(--paper);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px}
+.dv{font-size:26px;font-weight:600;letter-spacing:-.3px}
+.dl{font-size:10.5px;color:var(--ink3)}
+.lgd{display:grid;grid-template-columns:1fr 1fr;gap:10px 14px;margin-bottom:16px}
+.lgi{display:flex;align-items:center;gap:7px;font-size:12.5px}
+.lgi .dot{width:7px;height:7px;flex:none}
+.lgi .nm2{flex:1;color:var(--ink2)}
+.lgi .pc{color:var(--ink3);font-size:11.5px;font-variant-numeric:tabular-nums}
+.card2{background:#fff;border:1px solid var(--line);border-radius:20px;padding:14px 16px;margin-bottom:12px}
+.c2h{display:flex;justify-content:space-between;align-items:center;font-size:12.5px;font-weight:500;margin-bottom:12px}
+.c2h span:last-child{font-size:11px;color:var(--ink3);font-weight:400}
+.bars{display:flex;align-items:flex-end;justify-content:space-between;height:86px;padding:0 2px}
+.bcol{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:6px;height:100%;flex:1}
+.bcol i{display:block;width:20px;border-radius:7px;background:#E6E2DA}
+.bcol.on i{background:var(--accent)}
+.bcol span{font-size:10.5px;color:var(--ink3)}
+.bcol.on span{color:var(--ink);font-weight:500}
+.rank{display:flex;align-items:center;gap:10px;padding:7px 0}
+.rk{width:16px;font-size:12px;color:var(--ink3);font-weight:500}
+.rm{flex:1;font-size:13.5px;font-weight:500}
+.rc{font-size:11px;color:var(--ink3);width:46px}
+.ra{font-size:13.5px;font-weight:600;font-variant-numeric:tabular-nums}
+
+/* ---------- screen 4: rules ---------- */
+.strip{background:var(--sage-s);border-radius:18px;padding:13px 15px;display:flex;align-items:center;justify-content:space-between;margin-bottom:14px}
+.strip .sl2{font-size:11.5px;color:var(--sage);letter-spacing:.2px}
+.strip .sn2{font-size:14px;font-weight:500;color:#1F5B47;margin-top:4px;line-height:1.4}
+.strip .sp{font-size:22px;font-weight:600;color:#1F5B47;font-variant-numeric:tabular-nums}
+.askcard{background:#fff;border:1px solid #F2D9CF;border-radius:20px;padding:14px 15px;margin-bottom:18px}
+.asktop{display:flex;align-items:center;gap:11px}
+.askline{font-size:12px;color:var(--ink2);margin:12px 0 12px}
+.askline b{font-weight:500;color:var(--ink);background:#F6F3EE;padding:3px 8px;border-radius:8px}
+.askbtns{display:flex;gap:8px}
+.askbtns .btn{flex:none}
+.askbtns .ink{flex:1.2}
+.askbtns .ghost{flex:.8}
+.rlist{display:flex;align-items:center;gap:11px;padding:11px 0;border-bottom:1px solid var(--line)}
+.rlist:last-child{border-bottom:none}
+.rsub{font-size:11.5px;color:var(--ink3);margin-top:3px}
+.rsub b{color:var(--ink2);font-weight:400}
+
+/* ---------- screen 5: permissions ---------- */
+.prog{display:flex;align-items:center;gap:10px;margin:2px 0 18px}
+.progbar{flex:1;height:5px;border-radius:3px;background:#EAE6DF;overflow:hidden}
+.progbar i{display:block;height:100%;background:var(--sage);border-radius:3px}
+.prog span{font-size:11.5px;color:var(--ink3);font-variant-numeric:tabular-nums}
+.step{display:flex;gap:12px;background:#fff;border:1px solid var(--line);border-radius:18px;padding:14px;margin-bottom:10px}
+.sn{width:24px;height:24px;border-radius:50%;background:#F3F0EA;color:var(--ink2);display:grid;place-items:center;font-size:11.5px;font-weight:500;flex:none;margin-top:1px}
+.step.done .sn{background:var(--sage-s);color:var(--sage)}
+.step.warn .sn{background:#F3F0EA;color:var(--ink2)}
+.sbody{flex:1;min-width:0}
+.stt{font-size:14px;font-weight:500}
+.spath{font-size:11.5px;color:var(--ink3);line-height:1.65;margin-top:4px}
+.sact{flex:none;align-self:flex-start;font-size:11.5px;padding:5px 9px;border-radius:999px;background:var(--accent);color:#fff;font-weight:500;white-space:nowrap;margin-top:1px}
+.step.done .sact{background:transparent;color:var(--sage);padding:5px 2px;font-weight:400}
+.sfoot{position:absolute;left:20px;right:20px;bottom:26px;z-index:6}
+.tip{background:#F6F3EE;border-radius:14px;padding:11px 13px;font-size:11.5px;color:var(--ink2);line-height:1.65;margin-bottom:12px}
+.tip b{font-weight:500;color:var(--ink)}
+
+/* ---------- screen 6: detail ---------- */
+.detnav{display:flex;align-items:center;justify-content:space-between;padding:6px 20px 6px;height:44px}
+.detnav .ttl{font-size:14px;font-weight:500}
+.detnav .del{font-size:13px;color:var(--ink3)}
+.dethead{text-align:center;padding:14px 20px 20px}
+.dethead .ic{width:52px;height:52px;border-radius:18px;font-size:18px;margin:0 auto 12px}
+.detam{font-size:34px;font-weight:600;letter-spacing:-.5px;font-variant-numeric:tabular-nums}
+.detmer{font-size:12.5px;color:var(--ink3);margin-top:7px}
+.detcard{background:#fff;border:1px solid var(--line);border-radius:20px;padding:2px 15px;margin:0 20px 12px}
+.drow{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:13px 0;border-bottom:1px solid #F4F1EC;font-size:13.5px}
+.drow:last-child{border-bottom:none}
+.drow .k{color:var(--ink2);flex:none}
+.drow .v{color:var(--ink);font-weight:500;display:flex;align-items:center;gap:5px;text-align:right}
+.drow .v.ph{color:var(--ink3);font-weight:400}
+.dmeta{font-size:11px;color:var(--ink3);line-height:1.8;padding:0 24px;margin-top:2px}
+.dfoot{position:absolute;left:20px;right:20px;bottom:26px;display:flex;gap:10px;z-index:6}
+.chipsline{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.mini{font-size:11px;padding:4px 9px;border-radius:9px;background:#F6F3EE;color:var(--ink2)}
+.mini.on{background:var(--accent-s);color:#B8411C;font-weight:500}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="head">
+    <div>
+      <h1>记一笔 · 安卓（小米）前端草图 v1</h1>
+      <p>六块屏：付款弹窗、账本首页、月度统计、自动记账规则、权限引导、单笔详情。静态示意图，视觉与数据均为占位；弹窗分类可选、开关可点、倒计时在跑。</p>
+    </div>
+    <div class="legend">
+      <span class="lg"><i class="dot" style="background:var(--accent)"></i>核心弹窗</span>
+      <span class="lg"><i class="dot" style="background:var(--sage)"></i>自动入账</span>
+      <span class="lg"><i class="dot" style="background:var(--blue)"></i>人工确认</span>
+    </div>
+  </div>
+
+  <div class="grid">
+
+    <!-- ============ 1. 付款弹窗 ============ -->
+    <div class="col">
+      <div class="device">
+        <div class="screen">
+          <div class="hole"></div>
+          <div class="status">
+            <span>13:55</span>
+            <div class="sr"><span>5G</span><span class="sig"><i></i><i></i><i></i><i></i></span><span class="batt"><i></i></span></div>
+          </div>
+          <div class="paybg">
+            <div class="paycheck">
+              <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#1D9A62" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>
+            </div>
+            <div class="payt">支付成功</div>
+            <div class="paya">¥18.50</div>
+            <div class="paym">老三食堂（第一食堂二楼）</div>
+            <div class="paylist">
+              <div class="payrow"><span>支付方式</span><span>零钱</span></div>
+              <div class="payrow"><span>商品说明</span><span>午餐</span></div>
+              <div class="payrow"><span>支付时间</span><span>今天 12:03</span></div>
+            </div>
+          </div>
+          <div class="scrim"></div>
+          <div class="sheet">
+            <div class="handle"></div>
+            <div class="shead">
+              <div>
+                <div class="t1">刚记到一笔 · 12:03</div>
+                <div class="samt"><small>¥</small>18.50</div>
+                <div class="smer"><i></i>老三食堂 · 微信支付</div>
+              </div>
+              <div class="ring" id="ring" style="--p:100%"><span id="ringNum">8</span></div>
+            </div>
+            <div class="slabel"><b>这笔算作什么</b><span>更多分类</span></div>
+            <div class="cats">
+              <div class="cat sel"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>餐饮·食堂</div>
+              <div class="cat"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>餐饮·外卖</div>
+              <div class="cat"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>网购</div>
+              <div class="cat"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>交通</div>
+              <div class="cat"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>学习</div>
+              <div class="cat"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>日用</div>
+            </div>
+            <div class="save">
+              <div>
+                <div class="st">存为常付款方</div>
+                <div class="ss">下次「老三食堂」直接记到 餐饮·食堂，不再弹窗</div>
+              </div>
+              <div class="sw on"><i></i></div>
+            </div>
+            <div class="acts">
+              <button class="btn ghost">不是消费</button>
+              <button class="btn ink">就这么记</button>
+            </div>
+            <div class="cap">8 秒没选，就按「餐饮·食堂」先记上，事后在账本里可改</div>
+          </div>
+          <div class="homebar"></div>
+        </div>
+      </div>
+      <div class="note">
+        <b>1 · 付款弹窗（核心体验）</b>
+        小米上后台弹 Activity 被限制，所以做成覆盖在微信/支付宝页面上的底部卡片，不依赖悬浮窗权限，也躲开了「弹窗被误点/误触」的投诉。右上角倒计时是「不打扰」的承诺：超时按推荐分类落账并保留撤销，绝不把用户困在这一屏。
+      </div>
+    </div>
+
+    <!-- ============ 2. 账本首页 ============ -->
+    <div class="col">
+      <div class="device">
+        <div class="screen">
+          <div class="hole"></div>
+          <div class="status">
+            <span>13:55</span>
+            <div class="sr"><span>5G</span><span class="sig"><i></i><i></i><i></i><i></i></span><span class="batt"><i></i></span></div>
+          </div>
+          <div class="body">
+            <div class="hd">
+              <div class="brand"><span class="logo">记</span>记一笔</div>
+              <div class="avatar">L</div>
+            </div>
+            <div class="hero">
+              <div class="hl">今日支出</div>
+              <div class="ha"><small>¥</small>50.80</div>
+              <div class="hrow"><span>昨天 ¥41.90</span><span class="hpill">2 笔自动入账</span></div>
+            </div>
+            <div class="bud">
+              <div class="bl"><span>本月预算已用 <b>¥312</b> / 1,500</span><span>剩 30 天</span></div>
+              <div class="bar"><i style="width:21%"></i></div>
+            </div>
+            <div class="sect"><span>今天</span><span>3 笔</span></div>
+            <div class="it">
+              <div class="ic" style="background:var(--accent-s);color:#C2451E">食</div>
+              <div class="mid"><div class="nm">老三食堂</div><div class="ds">12:03 · 微信 · 自动记的</div></div>
+              <div class="rt"><div class="am">-18.50</div><div class="tg s">自动</div></div>
+            </div>
+            <div class="it">
+              <div class="ic" style="background:var(--gold-s);color:var(--gold)">饮</div>
+              <div class="mid"><div class="nm">瑞幸咖啡</div><div class="ds">10:40 · 支付宝 · 你点的分类</div></div>
+              <div class="rt"><div class="am">-9.90</div><div class="tg g">手动</div></div>
+            </div>
+            <div class="it">
+              <div class="ic" style="background:var(--accent-s);color:#C2451E">外</div>
+              <div class="mid"><div class="nm">美团外卖</div><div class="ds">12:47 · 微信 · 自动记的</div></div>
+              <div class="rt"><div class="am">-22.40</div><div class="tg s">自动</div></div>
+            </div>
+            <div class="sect"><span>昨天</span><span>2 笔</span></div>
+            <div class="it">
+              <div class="ic" style="background:var(--blue-s);color:var(--blue)">拼</div>
+              <div class="mid"><div class="nm">拼多多</div><div class="ds">21:18 · 微信 · 等你确认分类</div></div>
+              <div class="rt"><div class="am">-39.90</div><div class="tg a">待确认</div></div>
+            </div>
+          </div>
+          <div class="fab">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+          </div>
+          <div class="tabs">
+            <div class="tab on">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="4.5" y="3.5" width="15" height="17" rx="3"/><path d="M8.5 8.5h7M8.5 12h7M8.5 15.5h4"/></svg>账本
+            </div>
+            <div class="tab">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M5 19v-7M12 19V5M19 19v-9"/></svg>统计
+            </div>
+            <div class="tab">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M13 3L5.5 13.5H10L9.5 21 18 10.5h-4.5L13 3z"/></svg>自动
+            </div>
+            <div class="tab">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="8.5" r="3.5"/><path d="M5.2 19.5c1.2-3.1 3.7-4.7 6.8-4.7s5.6 1.6 6.8 4.7"/></svg>我的
+            </div>
+          </div>
+          <div class="homebar"></div>
+        </div>
+      </div>
+      <div class="note">
+        <b>2 · 账本首页</b>
+        一屏回答「今天花了多少、还够不够、这几笔哪来的」。每笔都带来源标签：自动 / 手动 / 待确认，用户永远知道这笔钱是被谁记下的，信任感来自这里。
+      </div>
+    </div>
+
+    <!-- ============ 3. 统计 ============ -->
+    <div class="col">
+      <div class="device">
+        <div class="screen">
+          <div class="hole"></div>
+          <div class="status">
+            <span>13:55</span>
+            <div class="sr"><span>5G</span><span class="sig"><i></i><i></i><i></i><i></i></span><span class="batt"><i></i></span></div>
+          </div>
+          <div class="body">
+            <div class="hd2">
+              <div>
+                <div class="big">12 月账单</div>
+                <div class="sub">共支出 ¥1,284.30 · 比上月多 12%</div>
+              </div>
+              <div class="icbtn">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M7 3v3M17 3v3M4 9h16M5 5.5h14a1 1 0 011 1V19a1 1 0 01-1 1H5a1 1 0 01-1-1V6.5a1 1 0 011-1z"/></svg>
+              </div>
+            </div>
+            <div class="donutwrap">
+              <div class="donut">
+                <div class="din">
+                  <div class="dv">42%</div>
+                  <div class="dl">餐饮占大头</div>
+                </div>
+              </div>
+            </div>
+            <div class="lgd">
+              <div class="lgi"><i class="dot" style="background:var(--accent)"></i><span class="nm2">餐饮</span><span class="pc">¥539</span></div>
+              <div class="lgi"><i class="dot" style="background:var(--blue)"></i><span class="nm2">网购</span><span class="pc">¥295</span></div>
+              <div class="lgi"><i class="dot" style="background:var(--sage)"></i><span class="nm2">交通</span><span class="pc">¥154</span></div>
+              <div class="lgi"><i class="dot" style="background:#6B54B8"></i><span class="nm2">学习</span><span class="pc">¥141</span></div>
+              <div class="lgi"><i class="dot" style="background:#D6D1C8"></i><span class="nm2">其他</span><span class="pc">¥155</span></div>
+            </div>
+            <div class="card2">
+              <div class="c2h"><span>最近 7 天</span><span>日均 ¥67.6</span></div>
+              <div class="bars">
+                <div class="bcol"><i style="height:30px"></i><span>一</span></div>
+                <div class="bcol"><i style="height:52px"></i><span>二</span></div>
+                <div class="bcol"><i style="height:36px"></i><span>三</span></div>
+                <div class="bcol"><i style="height:64px"></i><span>四</span></div>
+                <div class="bcol"><i style="height:46px"></i><span>五</span></div>
+                <div class="bcol"><i style="height:78px"></i><span>六</span></div>
+                <div class="bcol on"><i style="height:54px"></i><span>日</span></div>
+              </div>
+            </div>
+            <div class="card2">
+              <div class="c2h"><span>常付款方</span><span>管理</span></div>
+              <div class="rank"><span class="rk">1</span><span class="rm">老三食堂</span><span class="rc">23 次</span><span class="ra">¥386</span></div>
+              <div class="rank"><span class="rk">2</span><span class="rm">拼多多</span><span class="rc">6 次</span><span class="ra">¥198</span></div>
+              <div class="rank"><span class="rk">3</span><span class="rm">美团外卖</span><span class="rc">9 次</span><span class="ra">¥164</span></div>
+            </div>
+          </div>
+          <div class="tabs">
+            <div class="tab">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="4.5" y="3.5" width="15" height="17" rx="3"/><path d="M8.5 8.5h7M8.5 12h7M8.5 15.5h4"/></svg>账本
+            </div>
+            <div class="tab on">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M5 19v-7M12 19V5M19 19v-9"/></svg>统计
+            </div>
+            <div class="tab">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M13 3L5.5 13.5H10L9.5 21 18 10.5h-4.5L13 3z"/></svg>自动
+            </div>
+            <div class="tab">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="8.5" r="3.5"/><path d="M5.2 19.5c1.2-3.1 3.7-4.7 6.8-4.7s5.6 1.6 6.8 4.7"/></svg>我的
+            </div>
+          </div>
+          <div class="homebar"></div>
+        </div>
+      </div>
+      <div class="note">
+        <b>3 · 月度统计</b>
+        环形图只放 4 类加「其他」，颜色与账本图标同源；周柱状图看节奏；「常付款方」放最底下——它既是记账入口，也是提醒「钱主要流向哪」的省钱抓手。
+      </div>
+    </div>
+
+    <!-- ============ 4. 自动记账规则 ============ -->
+    <div class="col">
+      <div class="device">
+        <div class="screen">
+          <div class="hole"></div>
+          <div class="status">
+            <span>13:55</span>
+            <div class="sr"><span>5G</span><span class="sig"><i></i><i></i><i></i><i></i></span><span class="batt"><i></i></span></div>
+          </div>
+          <div class="body">
+            <div class="hd2">
+              <div>
+                <div class="big">自动记账</div>
+                <div class="sub">教一次，以后不用管</div>
+              </div>
+              <div class="pillbtn">+ 新规则</div>
+            </div>
+            <div class="strip">
+              <div>
+                <div class="sl2">本周 14 笔消费</div>
+                <div class="sn2">11 笔没打扰你就记好了</div>
+              </div>
+              <div class="sp">79%</div>
+            </div>
+            <div class="sect"><span>要你确认的 · 1 件</span><span>新商户</span></div>
+            <div class="askcard">
+              <div class="asktop">
+                <div class="ic" style="background:var(--gold-s);color:var(--gold)">蜜</div>
+                <div class="mid">
+                  <div class="nm">蜜雪冰城</div>
+                  <div class="ds">今天 11:20 · ¥6.00 · 微信</div>
+                </div>
+              </div>
+              <div class="askline">猜它是 <b>餐饮 · 饮品</b>，猜得对吗？</div>
+              <div class="askbtns">
+                <button class="btn sm ink">对，记住它</button>
+                <button class="btn sm ghost">改一下</button>
+              </div>
+            </div>
+            <div class="sect"><span>已记住的商户</span><span>4 个</span></div>
+            <div class="rlist">
+              <div class="ic" style="background:var(--accent-s);color:#C2451E">食</div>
+              <div class="mid"><div class="nm">老三食堂</div><div class="rsub">→ <b>餐饮 · 食堂</b> · 已自动入账 23 次</div></div>
+              <div class="sw on"><i></i></div>
+            </div>
+            <div class="rlist">
+              <div class="ic" style="background:var(--accent-s);color:#C2451E">外</div>
+              <div class="mid"><div class="nm">美团外卖</div><div class="rsub">→ <b>餐饮 · 外卖</b> · 已自动入账 9 次</div></div>
+              <div class="sw on"><i></i></div>
+            </div>
+            <div class="rlist">
+              <div class="ic" style="background:var(--blue-s);color:var(--blue)">拼</div>
+              <div class="mid"><div class="nm">拼多多</div><div class="rsub">→ <b>网购</b> · 已自动入账 6 次</div></div>
+              <div class="sw on"><i></i></div>
+            </div>
+            <div class="rlist">
+              <div class="ic" style="background:var(--gold-s);color:var(--gold)">瑞</div>
+              <div class="mid"><div class="nm">瑞幸咖啡</div><div class="rsub">→ <b>餐饮 · 饮品</b> · 已暂停，改回手动问</div></div>
+              <div class="sw"><i></i></div>
+            </div>
+          </div>
+          <div class="tabs">
+            <div class="tab">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="4.5" y="3.5" width="15" height="17" rx="3"/><path d="M8.5 8.5h7M8.5 12h7M8.5 15.5h4"/></svg>账本
+            </div>
+            <div class="tab">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M5 19v-7M12 19V5M19 19v-9"/></svg>统计
+            </div>
+            <div class="tab on">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M13 3L5.5 13.5H10L9.5 21 18 10.5h-4.5L13 3z"/></svg>自动
+            </div>
+            <div class="tab">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="8.5" r="3.5"/><path d="M5.2 19.5c1.2-3.1 3.7-4.7 6.8-4.7s5.6 1.6 6.8 4.7"/></svg>我的
+            </div>
+          </div>
+          <div class="homebar"></div>
+        </div>
+      </div>
+      <div class="note">
+        <b>4 · 自动记账规则</b>
+        把「自动识别」从黑盒变成一张用户看得见、能暂停的规则表。待确认卡片一次只问一个商户，答完立刻成为规则，而不是攒一堆弹窗让人烦。
+      </div>
+    </div>
+
+    <!-- ============ 5. 权限引导 ============ -->
+    <div class="col">
+      <div class="device">
+        <div class="screen">
+          <div class="hole"></div>
+          <div class="status">
+            <span>13:55</span>
+            <div class="sr"><span>5G</span><span class="sig"><i></i><i></i><i></i><i></i></span><span class="batt"><i></i></span></div>
+          </div>
+          <div class="body" style="padding-bottom:150px">
+            <div class="hd2">
+              <div>
+                <div class="big">让它一直在后台盯着</div>
+                <div class="sub">小米手机要开 4 项，照着点就行</div>
+              </div>
+            </div>
+            <div class="prog"><div class="progbar"><i style="width:50%"></i></div><span>2 / 4</span></div>
+            <div class="step done">
+              <div class="sn">
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>
+              </div>
+              <div class="sbody">
+                <div class="stt">通知使用权</div>
+                <div class="spath">设置 › 通知和状态栏 › 通知使用权 › 打开「记一笔」</div>
+              </div>
+              <div class="sact">已开启</div>
+            </div>
+            <div class="step done">
+              <div class="sn">
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>
+              </div>
+              <div class="sbody">
+                <div class="stt">微信显示消息详情</div>
+                <div class="spath">微信 › 我 › 设置 › 新消息通知 › 通知显示消息详情</div>
+              </div>
+              <div class="sact">已开启</div>
+            </div>
+            <div class="step">
+              <div class="sn">3</div>
+              <div class="sbody">
+                <div class="stt">悬浮窗权限</div>
+                <div class="spath">设置 › 应用设置 › 授权管理 › 显示悬浮窗 › 允许</div>
+              </div>
+              <div class="sact">去开启</div>
+            </div>
+            <div class="step">
+              <div class="sn">4</div>
+              <div class="sbody">
+                <div class="stt">省电策略与自启动</div>
+                <div class="spath">应用管理 › 记一笔 › 省电策略 › 无限制<br>自启动 › 允许</div>
+              </div>
+              <div class="sact">去设置</div>
+            </div>
+            <div class="step" style="border-style:dashed;background:#FCFBF8">
+              <div class="sn">5</div>
+              <div class="sbody">
+                <div class="stt">可选 · 关掉通知折叠</div>
+                <div class="spath">设置 › 通知和状态栏 › 通知管理 › 记一笔 › 允许通知展开显示</div>
+              </div>
+            </div>
+          </div>
+          <div class="sfoot">
+            <div class="tip">万一某笔没弹窗，它会自动落到 <b>「待确认」</b>，一分都不会漏。等你空下来再点一下分类。</div>
+            <button class="btn ink" style="width:100%">都开好了，去试一笔</button>
+          </div>
+          <div class="homebar"></div>
+        </div>
+      </div>
+      <div class="note">
+        <b>5 · 权限引导</b>
+        直接写出小米的设置路径，比放视频教程有用。末尾用一条承诺兜住「万一没弹窗」的焦虑：没弹不等于丢，只是进待确认队列。
+      </div>
+    </div>
+
+    <!-- ============ 6. 单笔详情 ============ -->
+    <div class="col">
+      <div class="device">
+        <div class="screen">
+          <div class="hole"></div>
+          <div class="status">
+            <span>13:55</span>
+            <div class="sr"><span>5G</span><span class="sig"><i></i><i></i><i></i><i></i></span><span class="batt"><i></i></span></div>
+          </div>
+          <div class="detnav">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#14171A" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 5.5L8 12l6.5 6.5"/></svg>
+            <span class="ttl">一笔支出</span>
+            <span class="del">删除</span>
+          </div>
+          <div class="dethead">
+            <div class="ic" style="background:var(--accent-s);color:#C2451E">外</div>
+            <div class="detam">-22.40</div>
+            <div class="detmer">美团外卖 · 1 月 1 日 12:47</div>
+          </div>
+          <div class="detcard">
+            <div class="drow">
+              <span class="k">分类</span>
+              <span class="v">餐饮 · 外卖
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#A5ACB5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9.5 5.5L16 12l-6.5 6.5"/></svg>
+              </span>
+            </div>
+            <div class="drow">
+              <span class="k">付款账户</span>
+              <span class="v">微信零钱
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#A5ACB5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9.5 5.5L16 12l-6.5 6.5"/></svg>
+              </span>
+            </div>
+            <div class="drow">
+              <span class="k">备注</span>
+              <span class="v ph">加一句话
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#A5ACB5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9.5 5.5L16 12l-6.5 6.5"/></svg>
+              </span>
+            </div>
+          </div>
+          <div class="detcard">
+            <div class="drow" style="align-items:flex-start">
+              <span class="k">自动规则</span>
+              <div style="text-align:right">
+                <div style="font-size:12.5px;color:var(--ink);font-weight:500">同商户都这样记</div>
+                <div style="font-size:11px;color:var(--ink3);margin-top:4px">美团外卖 → 餐饮 · 外卖</div>
+              </div>
+              <div class="sw on" style="margin-left:4px"><i></i></div>
+            </div>
+          </div>
+          <div class="dmeta">来源：通知监听 · 置信度 92%<br>2027-01-01 12:47 写入，未经改动</div>
+          <div class="dfoot">
+            <button class="btn ghost" style="flex:1">改分类</button>
+            <button class="btn ink" style="flex:1.4">保存</button>
+          </div>
+          <div class="homebar"></div>
+        </div>
+      </div>
+      <div class="note">
+        <b>6 · 单笔详情</b>
+        每笔都能追问「你是怎么知道的」：来源与置信度明写。最下面把「同商户都这样记」做成一个开关，是把一次性人工分类转成永久规则的关键动作。
+      </div>
+    </div>
+
+  </div>
+</div>
+<script>
+document.querySelectorAll('.cats').forEach(function(g){
+  g.addEventListener('click', function(e){
+    var c = e.target.closest('.cat');
+    if(!c) return;
+    g.querySelectorAll('.cat').forEach(function(x){ x.classList.remove('sel'); });
+    c.classList.add('sel');
+  });
+});
+document.querySelectorAll('.sw').forEach(function(s){
+  s.addEventListener('click', function(){ s.classList.toggle('on'); });
+});
+(function(){
+  var ring = document.getElementById('ring');
+  var num = document.getElementById('ringNum');
+  if(!ring) return;
+  var t = 8;
+  setInterval(function(){
+    t = t <= 1 ? 8 : t - 1;
+    num.textContent = t;
+    ring.style.setProperty('--p', (t / 8 * 100) + '%');
+  }, 1000);
+})();
+</script>
+</body>
+</html>
