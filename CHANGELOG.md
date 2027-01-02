@@ -2,7 +2,27 @@
 
 本项目变更记录遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 格式，版本号参考 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
-> 当前版本号见 `JiYiBi/app/build.gradle.kts`（`versionName` / `versionCode`）；尚未打正式 Release 标签，以下记录按开发日期归并。
+> 当前版本号见 `JiYiBi/app/build.gradle.kts`（`versionName` / `versionCode`）。
+
+## [1.1.0] - 2027-01-02
+
+### Added
+- **统计页增强**：时间范围切换（本月 / 近 3 月 / 近 6 月 / 本年）、区间汇总（支出 / 收入 / 结余 / 日均）、近 6 个月收支双柱趋势、分类排行（金额 / 笔数 / 占比 / 进度条）、预算执行卡（剩余日均可用、与上月同期对比、超支变红）。
+- **自定义分类**：支出 / 收入两套分类可新增、重命名、删除、上移下移；重命名同步迁移流水与规则，删除迁移到「其他」；设置页新增「分类管理」弹层。
+- **本地加密存储**：账本从 SharedPreferences 明文 JSON 迁移到 SQLite 快照表（事务写入、保留最近 3 份、SHA-256 校验）+ Android Keystore AES-256-GCM 加密；首次启动一次性迁移并核对，通过后清除旧明文键（保留读回校验与备份回退）。
+- **自动记账识别日志**：通知 / 读屏 / OCR / 手动识屏全路径留痕，自动记账页可折叠查看结果、原因与脱敏原文摘要，支持一键复制诊断日志。
+- **fixture 回归集**：63 条脱敏样本（真机实测 5 条 / 文档参考 58 条）与 `ParseFixturesTest`，合计通过率 95.2%（3 条已知缺口）。
+- **开源工程化**：GitHub Actions CI、Issue / PR 模板、CONTRIBUTING、CHANGELOG、SECURITY、`docs/自动记账覆盖矩阵.md`、`docs/真机采样指南.md`、`docs/数据层加固.md`。
+
+### Changed
+- 分类选择器（记一笔、详情改分类、待确认、规则编辑、灵动岛收入 chips）统一读取自定义分类列表。
+- 识别日志与文档中的真实姓名已脱敏。
+
+### Fixed
+- 修复分类管理相关编译问题（`CategorySheet.kt` 括号、`ParseLog.kt` 导入）。
+- `ParseLogEntry` 新增 `raw` 字段并兼容旧持久化 JSON。
+
+#### 本轮之前（2027-01-02 早些时候，仍归入首个体验版之后）
 
 ## [Unreleased]
 
