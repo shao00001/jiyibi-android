@@ -140,6 +140,9 @@ class PayNotificationListener : NotificationListenerService() {
       return
     }
 
+    // 通知路径已受理这笔支付：让无障碍收银台兜底立即停止盯屏，避免入账后仍继续截图 OCR。
+    IslandAccessibilityService.instance?.onPaymentHandledByNotification()
+
     // 退款到账：按退款冲减处理（写负向收入并把原收入标记已退），不弹岛。
     if (event.isRefund) {
       val tx = Ledger.applyRefundEvent(event)

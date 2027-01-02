@@ -315,6 +315,16 @@ class IslandAccessibilityService : AccessibilityService() {
     payScanPending = false
   }
 
+  /** 通知监听已受理同一笔支付（已入账 / 已弹岛 / 已落待确认）：立即停止收银台后的 OCR 盯屏，不再继续截屏。 */
+  fun onPaymentHandledByNotification() {
+    handler.post {
+      if (instance === this && payUiSeenAt != 0L) {
+        Log.d(TAG, "stop pay scan: notification path already handled this payment")
+        stopPayScan()
+      }
+    }
+  }
+
   private fun scanWeChatPayScreen() {
     if (instance !== this || payUiSeenAt == 0L) return
     if (isClearlyNonPayWeChatUi(currentWxCls)) return
