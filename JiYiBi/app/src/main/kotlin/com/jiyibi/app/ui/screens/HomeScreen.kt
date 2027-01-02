@@ -92,6 +92,8 @@ fun HomeScreen(
   islandAutoFix: Boolean = true,
   onFixIsland: () -> Unit = {},
   onDismissIslandHint: () -> Unit = {},
+  onOpenReceipts: () -> Unit = {},
+  onOpenDaybook: () -> Unit = {},
 ) {
   var searching by rememberSaveable { mutableStateOf(false) }
   var query by rememberSaveable { mutableStateOf("") }
@@ -119,6 +121,15 @@ fun HomeScreen(
   val pendingCount = txs.count { it.tag == Tag.PENDING }
   val autoCount = todayTxs.count { it.tag == Tag.AUTO }
 
+  // 收款账本模式：今日收款按自定义日切时间计算（凌晨 N 点前算前一天）。
+  val receiptMode = Ledger.receiptMode
+  val receiptToday = if (receiptMode) {
+    val range = Ledger.dayWindow(System.currentTimeMillis())
+    txs.filter { it.kind == TxKind.INCOME && it.epochMillis in range.first until range.second }
+  } else emptyList()
+  val receiptNet = receiptToday.sumOf { it.amountCents }
+  val receiptCount = receiptToday.count { it.amountCents > 0 && !it.isRefund }
+
   val sorted = txs.sortedByDescending { it.epochMillis }
   val q = query.trim()
   val filtered = if (q.isEmpty()) emptyList() else sorted.filter {
@@ -126,7 +137,9 @@ fun HomeScreen(
       txTitle(it).contains(q, ignoreCase = true) ||
       it.category.contains(q, ignoreCase = true) ||
       it.remark.contains(q, ignoreCase = true) ||
-      it.peer.contains(q, ignoreCase = true)
+      it.peer.contains(q, ignoreCase = true) ||
+      it.payer.contains(q, ignoreCase = true) ||
+      it.channelDetail.contains(q, ignoreCase = true)
   }
   // 按真实日期分组：不同年份的「1 月 1 日」不会被合并到同一组。
   val groups: List<Pair<LocalDate, List<Tx>>> =
@@ -229,6 +242,16 @@ fun HomeScreen(
         )
         Spacer(Modifier.width(4.dp))
         DsIcon(DsIconKind.ChevronRight, Ds.inkSoft, Modifier.size(12.dp))
+      }
+    }
+    if (receiptMode) {
+      item(key = "receipt-today") {
+        ReceiptTodayCard(
+          netCents = receiptNet,
+          count = receiptCount,
+          onClick = onOpenDaybook,
+          onReceiptsClick = onOpenReceipts,
+        )
       }
     }
     item {
@@ -595,7 +618,7 @@ private fun TxRow(tx: Tx, showTopLine: Boolean, onClick: () -> Unit, modifier: M
   val income = tx.kind == TxKind.INCOME
   val internal = tx.isInternalTransfer
   val sign = when {
-    income -> "+"
+    income -> if (tx.amountCents < 0) "-" else "+"
     internal -> "¥"
     else -> "-"
   }
@@ -633,7 +656,7 @@ private fun TxRow(tx: Tx, showTopLine: Boolean, onClick: () -> Unit, modifier: M
       }
       Spacer(Modifier.width(10.dp))
       Column(horizontalAlignment = Alignment.End) {
-        Text(text = "$sign${yuan(tx.amountCents)}", style = Ds.bodyStrong, color = amountColor)
+        Text(text = "$sign${yuan(kotlin.math.abs(tx.amountCents))}", style = Ds.bodyStrong, color = amountColor)
         Spacer(Modifier.height(4.dp))
         KindPill(tx)
       }
@@ -661,5 +684,64 @@ private fun KindPill(tx: Tx) {
       .padding(horizontal = 7.dp, vertical = 2.dp),
   ) {
     Text(text = label, style = Ds.micro, color = fg)
+  }
+}
+
+/** 收款账本模式下的「今日收款」摘要卡：点卡片进日结，点下方进客户与应收。 */
+@Composable
+private fun ReceiptTodayCard(
+  netCents: Int,
+  count: Int,
+  onClick: () -> Unit,
+  onReceiptsClick: () -> Unit,
+) {
+  val outstanding = Ledger.outstandingCents()
+  Column(Modifier.padding(horizontal = 24.dp).padding(top = 4.dp, bottom = 8.dp)) {
+    Box(
+      modifier = Modifier
+        .fillMaxWidth()
+        .clip(RoundedCornerShape(18.dp))
+        .background(Ds.harnessCard)
+        .clickable { onClick() }
+        .padding(horizontal = 20.dp, vertical = 18.dp),
+    ) {
+      Column {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+          Text(text = "今日收款", style = Ds.micro, color = Ds.onDarkMuted)
+          Spacer(Modifier.weight(1f))
+          Text(text = "日结 ›", style = Ds.micro, color = Ds.onDarkMuted)
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(
+          text = (if (netCents < 0) "-¥" else "¥") + yuan(kotlin.math.abs(netCents)),
+          style = Ds.displayMid.copy(fontSize = 38.sp, lineHeight = 42.sp),
+          color = Color.White,
+          maxLines = 1,
+        )
+        Spacer(Modifier.height(6.dp))
+        Text(
+          text = if (count > 0) "$count 笔 · 客单价 ¥${yuan((netCents / count).coerceAtLeast(0))}" else "今天还没有收款",
+          style = Ds.small,
+          color = Ds.onDarkMuted,
+        )
+      }
+    }
+    Spacer(Modifier.height(8.dp))
+    Row(
+      modifier = Modifier
+        .fillMaxWidth()
+        .clip(RoundedCornerShape(14.dp))
+        .clickable { onReceiptsClick() }
+        .padding(horizontal = 4.dp, vertical = 6.dp),
+      verticalAlignment = Alignment.CenterVertically,
+    ) {
+      Text(text = "客户与应收", style = Ds.small, color = Ds.ink)
+      Spacer(Modifier.weight(1f))
+      Text(
+        text = if (outstanding > 0) "待收 ¥${yuan(outstanding)} ›" else "客户 / 应收 ›",
+        style = Ds.small,
+        color = if (outstanding > 0) Ds.primary else Ds.inkSoft,
+      )
+    }
   }
 }

@@ -17,9 +17,15 @@ import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.TextRecognizer
 import com.google.mlkit.vision.text.chinese.ChineseTextRecognizerOptions
+import com.jiyibi.app.data.ManualPay
+import com.jiyibi.app.data.ManualPayScreen
 import com.jiyibi.app.data.PayDirection
 import com.jiyibi.app.data.PayEvent
 import com.jiyibi.app.data.PayGate
+import com.jiyibi.app.data.ParseLog
+import com.jiyibi.app.data.ParseResult
+import com.jiyibi.app.data.ParseSource
+import com.jiyibi.app.data.RecentPay
 import com.jiyibi.app.data.ScreenPay
 import com.jiyibi.app.data.WeChatPayScreen
 import com.jiyibi.app.overlay.IslandController
@@ -27,6 +33,26 @@ import com.jiyibi.app.overlay.IslandPrefs
 import com.jiyibi.app.ui.Ledger
 import java.util.Locale
 import java.util.concurrent.Executors
+
+/** 通知栏磁贴手动识屏的结果，透明触发页据此决定提示什么。 */
+enum class ManualCaptureResult {
+  /** 已认出并弹出灵动岛确认卡。 */
+  SHOWN,
+  /** 当前页不是支付/转账结果页，或认不出金额。 */
+  NONE,
+  /** 上一次手动识屏还没结束。 */
+  BUSY,
+  /** 这笔刚被自动路径识别过，手动让位。 */
+  ALREADY_AUTO,
+  /** 灵动岛上已经在等确认同一笔（或刚刚才弹过）。 */
+  ALREADY_SHOWN,
+  /** 灵动岛上还有另一笔待确认，先让用户处理它。 */
+  OTHER_PENDING,
+  /** 灵动岛没弹出来（缺悬浮窗权限等）。 */
+  NOT_SHOWN,
+  /** Android 11 以下不支持无障碍截屏。 */
+  UNSUPPORTED,
+}
 
 /**
  * Optional helper service. Its main job is to host the payment island overlay at the very
@@ -85,9 +111,26 @@ class IslandAccessibilityService : AccessibilityService() {
   @Volatile
   private var ocrBusy = false
   private var lastOcrAt = 0L
+
+  // ---- 截图串行闸门：自动读屏与手动磁贴共用 ----
+  // 系统限速两次 takeScreenshot 间隔须 >333ms，重叠请求会直接失败（见
+  // ERROR_TAKE_SCREENSHOT_INTERVAL_TIME_SHORT）。自动 tick 撞上就跳过这一轮（下轮 400ms
+  // 后重试），手动触发撞上就按 360ms 间隔重试几次。
+  @Volatile
+  private var shotInFlight = false
+  private var lastShotAt = 0L
+  /** 手动识屏（通知栏磁贴）正在等结果。 */
+  private var manualBusy = false
   private val ocrTick: Runnable = Runnable {
     if (instance !== this || payUiSeenAt == 0L) return@Runnable
     if (SystemClock.elapsedRealtime() - payUiSeenAt > PAY_SCAN_WINDOW_MS) {
+      ParseLog.record(
+        source = ParseSource.OCR,
+        app = "微信",
+        title = "盯屏超时",
+        result = ParseResult.IGNORED,
+        reason = "窗口内未出现支付成功页",
+      )
       stopPayScan()
       return@Runnable
     }
@@ -100,6 +143,7 @@ class IslandAccessibilityService : AccessibilityService() {
     instance = this
     IslandPrefs.init(applicationContext)
     Ledger.init(applicationContext)
+    ParseLog.ensureLoaded(applicationContext)
     IslandController.onAccessibilityChanged(true)
     handler.removeCallbacks(inspectRunnable)
     handler.postDelayed(inspectRunnable, 150L)
@@ -141,6 +185,13 @@ class IslandAccessibilityService : AccessibilityService() {
         lastScanText = ""
         synchronized(sessionLines) { sessionLines.clear() }
         Log.d(TAG, "payUi armed cls=$cls payer=$payerPkg")
+        ParseLog.record(
+          source = ParseSource.SCREEN,
+          app = "微信",
+          title = cls.substringAfterLast('.'),
+          result = ParseResult.IGNORED,
+          reason = "进入收银台，开始盯屏",
+        )
         handler.removeCallbacks(ocrTick)
         handler.postDelayed(ocrTick, OCR_FIRST_DELAY_MS)
       }
@@ -172,6 +223,8 @@ class IslandAccessibilityService : AccessibilityService() {
     payScanPending = false
     payUiSeenAt = 0L
     lastScanText = ""
+    shotInFlight = false
+    manualBusy = false
     lastShade = false
     lastSystemIsland = null
     lastSystemIslandExpanded = false
@@ -257,20 +310,49 @@ class IslandAccessibilityService : AccessibilityService() {
   private fun scanWeChatPayScreen() {
     if (instance !== this || payUiSeenAt == 0L) return
     if (SystemClock.elapsedRealtime() - payUiSeenAt > PAY_SCAN_WINDOW_MS) {
+      ParseLog.record(
+        source = ParseSource.SCREEN,
+        app = "微信",
+        title = "盯屏超时",
+        result = ParseResult.IGNORED,
+        reason = "读屏窗口内未出现支付成功页",
+      )
       stopPayScan()
       return
     }
     val texts = collectWeChatTexts()
-    if (texts.isEmpty()) return
+    if (texts.isEmpty()) {
+      ParseLog.record(
+        source = ParseSource.SCREEN,
+        app = "微信",
+        title = "页面无文字",
+        result = ParseResult.IGNORED,
+        reason = "无障碍树读不到可读文字",
+      )
+      return
+    }
     // 只在文字变化时打一条调试日志，方便真机付款后核对微信成功页到底显示了什么
     val snapshot = texts.joinToString(" | ").take(300)
     if (snapshot != lastScanText) {
       lastScanText = snapshot
       Log.d(TAG, "payScan: $snapshot")
     }
-    val hit = WeChatPayScreen.parse(texts, payerLabel(payerPkg)) ?: return
+    val payer = payerLabel(payerPkg)
+    // 先按支出成功页解析；不是再按收款成功页解析（收款页在付款流程之后不一定重新 arm 收银台）
+    val payHit = WeChatPayScreen.parse(texts, payer)
+    val incomeHit = if (payHit == null) WeChatPayScreen.parseIncome(texts) else null
+    val hit = payHit ?: incomeHit ?: run {
+      ParseLog.record(
+        source = ParseSource.SCREEN,
+        app = "微信",
+        title = texts.firstOrNull().orEmpty(),
+        result = ParseResult.IGNORED,
+        reason = "未识别到金额或结果页",
+      )
+      return
+    }
     stopPayScan()
-    dispatchScreenPay(hit)
+    dispatchScreenPay(hit, income = incomeHit != null, source = ParseSource.SCREEN)
   }
 
   /** 周期性地对微信前台的画面截一张图做本机 OCR（只有收银台后的读屏窗口内才会走到这里）。 */
@@ -291,28 +373,50 @@ class IslandAccessibilityService : AccessibilityService() {
           if (t.isNotEmpty() && sessionLines.size < 400) sessionLines.add(t)
         }
       }
-      val hit = WeChatPayScreen.parse(lines, payerLabel(payerPkg)) ?: return@takeScreenshotSafe
+      val payHit = WeChatPayScreen.parse(lines, payerLabel(payerPkg))
+      val incomeHit = if (payHit == null) WeChatPayScreen.parseIncome(lines) else null
+      val hit = payHit ?: incomeHit ?: run {
+        ParseLog.record(
+          source = ParseSource.OCR,
+          app = "微信",
+          title = lines.firstOrNull().orEmpty(),
+          result = ParseResult.IGNORED,
+          reason = "OCR 未识别到金额或结果页",
+        )
+        return@takeScreenshotSafe
+      }
+      val isIncome = incomeHit != null
       val session = synchronized(sessionLines) { sessionLines.toList() }
-      val peer = WeChatPayScreen.extractPeer(session)
+      val sessionPeer = WeChatPayScreen.extractPeer(session)
+      val peer = if (isIncome) sessionPeer.ifEmpty { hit.peer } else sessionPeer
       Log.d(TAG, "ocrHit: " + lines.joinToString(" | ").take(200) + " peer=" + peer + " armedBy=" + armedCls)
       dumpOcrSession(peer, lines)
       stopPayScan()
-      handler.post { dispatchScreenPay(hit.copy(peer = peer)) }
+      handler.post { dispatchScreenPay(hit.copy(peer = peer), income = isIncome, source = ParseSource.OCR) }
     }
   }
 
-  /** 截一张当前屏幕并用 ML Kit 中文识别出文字行；失败时回调空列表。 */
+  /** 截一张当前屏幕并用 ML Kit 中文识别出文字行；失败、限速或正忙时回调空列表。 */
   private fun takeScreenshotSafe(cb: (List<String>) -> Unit) {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
       cb(emptyList())
       return
     }
+    val now = SystemClock.elapsedRealtime()
+    if (shotInFlight || now - lastShotAt < SHOT_MIN_GAP_MS) {
+      Log.d(TAG, "takeScreenshot skipped busy=$shotInFlight gap=${now - lastShotAt}")
+      cb(emptyList())
+      return
+    }
+    shotInFlight = true
+    lastShotAt = now
     val started = runCatching {
       takeScreenshot(
         Display.DEFAULT_DISPLAY,
         ocrExecutor,
         object : TakeScreenshotCallback {
           override fun onSuccess(result: ScreenshotResult) {
+            shotInFlight = false
             var bmp: Bitmap? = null
             val hb = result.hardwareBuffer
             try {
@@ -345,6 +449,7 @@ class IslandAccessibilityService : AccessibilityService() {
           }
 
           override fun onFailure(errorCode: Int) {
+            shotInFlight = false
             Log.d(TAG, "takeScreenshot failed code=$errorCode")
             cb(emptyList())
           }
@@ -352,9 +457,29 @@ class IslandAccessibilityService : AccessibilityService() {
       )
     }
     if (started.isFailure) {
+      shotInFlight = false
       Log.d(TAG, "takeScreenshot threw: ${started.exceptionOrNull()?.message}")
       cb(emptyList())
     }
+  }
+
+  /** 手动识屏用的截屏：撞上自动读屏正在截图就等它完成，隔 360ms 重试，最多 [MANUAL_SHOT_RETRIES] 次。 */
+  private fun takeScreenshotManual(attempt: Int, cb: (List<String>) -> Unit) {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R || instance !== this) {
+      cb(emptyList())
+      return
+    }
+    val now = SystemClock.elapsedRealtime()
+    if (shotInFlight || now - lastShotAt < SHOT_MIN_GAP_MS) {
+      if (attempt < MANUAL_SHOT_RETRIES) {
+        handler.postDelayed({ takeScreenshotManual(attempt + 1, cb) }, SHOT_MIN_GAP_MS)
+      } else {
+        Log.d(TAG, "manual shot gave up: gate busy=${shotInFlight} gap=${now - lastShotAt}")
+        cb(emptyList())
+      }
+      return
+    }
+    takeScreenshotSafe(cb)
   }
 
   /** 当前前台窗口是不是微信（收银台 / 支付成功页都算）。 */
@@ -364,22 +489,70 @@ class IslandAccessibilityService : AccessibilityService() {
   }
 
   /** 读屏/OCR 认到一笔微信付款：去重 → 命中已启用规则静默入账，否则弹灵动岛。 */
-  private fun dispatchScreenPay(hit: ScreenPay) {
+  private fun dispatchScreenPay(hit: ScreenPay, income: Boolean = false, source: String = ParseSource.SCREEN) {
     stopPayScan()
     val now = SystemClock.elapsedRealtime()
+    val logTitle = hit.peer.ifEmpty { hit.merchant }
     if (hit.amountCents == lastRecordedCents && now - lastRecordedAt < SAME_SUCCESS_PAGE_MS) {
       Log.d(TAG, "screen-pay skipped: same success page already handled cents=${hit.amountCents}")
+      ParseLog.record(source, "微信", logTitle, hit.amountCents, "", ParseResult.IGNORED, "同一成功页重复")
       return
     }
-    val isTransfer = armedCls.contains("Remittance")
-    val direction = if (isTransfer) PayDirection.TRANSFER else PayDirection.EXPENSE
+    // 手动识屏刚接管了同一金额（可能方向判得不一样）：自动让位，不弹第二张卡/不记第二笔。
+    if (RecentPay.manualAlreadyHandled("微信", hit.amountCents)) {
+      Log.d(TAG, "screen-pay skipped: manual capture already handles cents=${hit.amountCents}")
+      ParseLog.record(source, "微信", logTitle, hit.amountCents, "", ParseResult.IGNORED, "手动识屏已处理同一笔")
+      return
+    }
+    val isTransfer = !income && armedCls.contains("Remittance")
+    val direction = when {
+      income -> PayDirection.INCOME
+      isTransfer -> PayDirection.TRANSFER
+      else -> PayDirection.EXPENSE
+    }
     if (!PayGate.claim("微信", direction, hit.amountCents)) {
       Log.d(TAG, "screen-pay skipped as duplicate cents=${hit.amountCents}")
+      ParseLog.record(source, "微信", logTitle, hit.amountCents, ParseLog.directionLabel(direction), ParseResult.IGNORED, "通知监听已处理同一笔")
       return
     }
     lastRecordedCents = hit.amountCents
     lastRecordedAt = now
     armedCls = ""
+    if (income) {
+      // 收款成功页：没有常付规则可套，直接弹灵动岛让用户确认分类；弹不出来就落待确认账本兜底
+      val ev = PayEvent(
+        pkg = WECHAT,
+        channel = "微信",
+        amountCents = hit.amountCents,
+        merchant = hit.peer,
+        direction = PayDirection.INCOME,
+        title = "微信收款",
+        text = "收款成功 ¥" + String.format(Locale.US, "%.2f", hit.amountCents / 100.0),
+        timestamp = System.currentTimeMillis(),
+        peer = hit.peer,
+        incomeType = if (hit.peer.isEmpty()) "经营收款" else "转账收入",
+        channelDetail = if (hit.peer.isEmpty()) "扫码收款" else "转账",
+      )
+      if (Ledger.shouldAutoBookIncome(ev)) {
+        val tx = Ledger.autoBookIncome(ev)
+        if (tx != null) {
+          RecentPay.record("微信", hit.amountCents, direction, RecentPay.Source.AUTO)
+          ParseLog.record(source, "微信", ev.peer.ifEmpty { "微信收款" }, hit.amountCents, ParseLog.directionLabel(direction), ParseResult.SILENT_INCOME, "收入规则自动入账")
+          Log.d(TAG, "screen-pay income auto-recorded cents=${hit.amountCents} category=${tx.category}")
+          return
+        }
+      }
+      val shown = IslandController.show(this, ev)
+      if (!shown) Ledger.addPendingFromEvent(ev)
+      RecentPay.record("微信", hit.amountCents, direction, RecentPay.Source.AUTO)
+      ParseLog.record(
+        source, "微信", ev.peer.ifEmpty { "微信收款" }, hit.amountCents,
+        ParseLog.directionLabel(direction), ParseResult.PENDING,
+        if (shown) "已弹岛等待确认" else "悬浮窗不可用，已存待确认",
+      )
+      Log.d(TAG, "screen-pay income cents=${hit.amountCents} peer=${hit.peer} shown=$shown")
+      return
+    }
     val ev = PayEvent(
       pkg = WECHAT,
       channel = "微信",
@@ -394,16 +567,30 @@ class IslandAccessibilityService : AccessibilityService() {
     if (isTransfer) {
       // 给好友转账：没有常付规则一说，直接弹灵动岛让用户选分类（卡片标题会显示「转给 XX」）
       val shown = IslandController.show(this, ev)
+      if (shown) RecentPay.record("微信", hit.amountCents, direction, RecentPay.Source.AUTO)
+      ParseLog.record(
+        source, "微信", hit.peer.ifEmpty { "微信转账" }, hit.amountCents,
+        ParseLog.directionLabel(direction), ParseResult.PENDING,
+        if (shown) "已弹岛等待确认" else "悬浮窗未弹出",
+      )
       Log.d(TAG, "screen-pay transfer cents=${hit.amountCents} peer=${hit.peer} shown=$shown")
       return
     }
     val rule = hit.merchant.takeIf { it.isNotEmpty() }?.let { Ledger.findRule(it) }?.takeIf { it.enabled }
     if (rule != null) {
       Ledger.addFromIsland(ev, rule.category, saveRule = true)
+      RecentPay.record("微信", hit.amountCents, direction, RecentPay.Source.AUTO)
+      ParseLog.record(source, "微信", hit.merchant, hit.amountCents, ParseLog.directionLabel(direction), ParseResult.BOOKED, "规则自动入账")
       Log.d(TAG, "screen-pay auto-recorded merchant=${hit.merchant} cents=${hit.amountCents} category=${rule.category}")
       return
     }
     val shown = IslandController.show(this, ev)
+    if (shown) RecentPay.record("微信", hit.amountCents, direction, RecentPay.Source.AUTO)
+    ParseLog.record(
+      source, "微信", hit.merchant.ifEmpty { "微信支付" }, hit.amountCents,
+      ParseLog.directionLabel(direction), ParseResult.PENDING,
+      if (shown) "已弹岛等待确认" else "悬浮窗未弹出",
+    )
     Log.d(TAG, "screen-pay detected cents=${hit.amountCents} merchant=${hit.merchant} shown=$shown")
   }
 
@@ -434,6 +621,144 @@ class IslandAccessibilityService : AccessibilityService() {
   fun debugOcrTest() {
     takeScreenshotSafe { lines ->
       Log.d(TAG, "ocrTest: " + lines.joinToString(" | ").take(400))
+    }
+  }
+
+  // ---- 手动识屏：通知栏磁贴「记一笔·识屏」 ----
+
+  /**
+   * 手动截屏并识别当前页：只补微信内好友转账 / 收款（自动监听覆盖不到的页面，交给
+   * [ManualPayScreen] 判定；普通支付成功页不接手）。只读自动路径的登记（[RecentPay]、
+   * 灵动岛上待确认的卡），**不碰**自动状态机（payUiSeenAt / armedCls / sessionLines / payScan）。
+   * 回调在主线程；结果见 [ManualCaptureResult]。
+   */
+  fun captureManual(onResult: (ManualCaptureResult) -> Unit) {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+      ParseLog.record(ParseSource.MANUAL, "微信", "手动识屏", result = ParseResult.IGNORED, reason = "系统版本不支持截屏")
+      onResult(ManualCaptureResult.UNSUPPORTED)
+      return
+    }
+    handler.post {
+      if (instance !== this) {
+        ParseLog.record(ParseSource.MANUAL, "微信", "手动识屏", result = ParseResult.IGNORED, reason = "服务未就绪")
+        onResult(ManualCaptureResult.NONE)
+        return@post
+      }
+      if (manualBusy) {
+        ParseLog.record(ParseSource.MANUAL, "微信", "手动识屏", result = ParseResult.IGNORED, reason = "上一次识屏未结束")
+        onResult(ManualCaptureResult.BUSY)
+        return@post
+      }
+      manualBusy = true
+      takeScreenshotManual(0) { lines ->
+        handler.post {
+          manualBusy = false
+          if (instance !== this) {
+            onResult(ManualCaptureResult.NONE)
+            return@post
+          }
+          onResult(handleManualCapture(lines))
+        }
+      }
+    }
+  }
+
+  private fun handleManualCapture(lines: List<String>): ManualCaptureResult {
+    if (lines.isEmpty()) {
+      Log.d(TAG, "manual-nothing: screenshot/ocr returned nothing")
+      ParseLog.record(ParseSource.MANUAL, "微信", "手动识屏", result = ParseResult.IGNORED, reason = "截图/识别为空")
+      return ManualCaptureResult.NONE
+    }
+    Log.d(TAG, "manual-ocr: " + lines.joinToString(" | ").take(300))
+    val hit = ManualPayScreen.parse(lines) ?: run {
+      ParseLog.record(ParseSource.MANUAL, "微信", lines.firstOrNull().orEmpty(), result = ParseResult.IGNORED, reason = "未识别到转账/收款页")
+      return ManualCaptureResult.NONE
+    }
+    val nowMs = System.currentTimeMillis()
+
+    // 同一笔刚被自动路径处理过 → 手动让位（不区分方向，避免自动判支出、手动判转账时重复）
+    if (RecentPay.autoAlreadyHandled("微信", hit.amountCents, nowMs)) {
+      Log.d(TAG, "manual-skip: auto already handled cents=${hit.amountCents}")
+      ParseLog.record(ParseSource.MANUAL, "微信", hit.peer, hit.amountCents, ParseLog.directionLabel(hit.direction), ParseResult.IGNORED, "自动路径已处理同一笔")
+      return ManualCaptureResult.ALREADY_AUTO
+    }
+    val recent = RecentPay.recent("微信", hit.amountCents, nowMs)
+    if (recent?.source == RecentPay.Source.MANUAL && nowMs - recent.at < MANUAL_TAP_DEBOUNCE_MS) {
+      Log.d(TAG, "manual-skip: duplicate tap cents=${hit.amountCents}")
+      ParseLog.record(ParseSource.MANUAL, "微信", hit.peer, hit.amountCents, ParseLog.directionLabel(hit.direction), ParseResult.IGNORED, "重复点击识屏")
+      return ManualCaptureResult.ALREADY_SHOWN
+    }
+
+    // 灵动岛上还有没处理的卡：同一笔不重复弹，另一笔先让用户处理顶部的
+    val pending = IslandController.pendingEvent()
+    if (pending != null) {
+      val same = pending.pkg == WECHAT && pending.amountCents == hit.amountCents
+      Log.d(TAG, "manual-skip: island pending cents=${pending.amountCents} same=$same")
+      ParseLog.record(
+        ParseSource.MANUAL, "微信", hit.peer, hit.amountCents, ParseLog.directionLabel(hit.direction),
+        ParseResult.IGNORED, if (same) "已在待确认列表" else "另有一笔待确认",
+      )
+      return if (same) ManualCaptureResult.ALREADY_SHOWN else ManualCaptureResult.OTHER_PENDING
+    }
+
+    val ev = buildManualEvent(hit, nowMs)
+    val shown = IslandController.show(this, ev)
+    if (!shown) {
+      // 悬浮窗弹不出来也不能把这笔丢掉：落待确认账本兜底
+      Ledger.addPendingFromEvent(ev)
+      ParseLog.record(ParseSource.MANUAL, "微信", hit.peer, hit.amountCents, ParseLog.directionLabel(hit.direction), ParseResult.PENDING, "悬浮窗不可用，已存待确认")
+      Log.d(TAG, "manual-pay not shown (overlay permission missing?), saved as pending cents=${hit.amountCents}")
+      return ManualCaptureResult.NOT_SHOWN
+    }
+    RecentPay.record("微信", hit.amountCents, hit.direction, RecentPay.Source.MANUAL, nowMs)
+    // 同步自动同页去重：自动路径再看到这张页也不会重复弹卡
+    lastRecordedCents = hit.amountCents
+    lastRecordedAt = SystemClock.elapsedRealtime()
+    ParseLog.record(ParseSource.MANUAL, "微信", hit.peer, hit.amountCents, ParseLog.directionLabel(hit.direction), ParseResult.PENDING, "手动识屏待确认")
+    Log.d(TAG, "manual-pay direction=${hit.direction} cents=${hit.amountCents} peer=${hit.peer}")
+    return ManualCaptureResult.SHOWN
+  }
+
+  private fun buildManualEvent(hit: ManualPay, nowMs: Long): PayEvent {
+    val amount = String.format(Locale.US, "%.2f", hit.amountCents / 100.0)
+    return when (hit.direction) {
+      PayDirection.TRANSFER -> PayEvent(
+        pkg = WECHAT,
+        channel = "微信",
+        amountCents = hit.amountCents,
+        merchant = "",
+        direction = PayDirection.TRANSFER,
+        title = "微信转账",
+        text = "转账成功 ¥$amount",
+        timestamp = nowMs,
+        peer = hit.peer,
+        sourceTag = MANUAL_SOURCE,
+      )
+      PayDirection.INCOME -> PayEvent(
+        pkg = WECHAT,
+        channel = "微信",
+        amountCents = hit.amountCents,
+        merchant = hit.peer,
+        direction = PayDirection.INCOME,
+        title = "微信收款",
+        text = "已收款 ¥$amount",
+        timestamp = nowMs,
+        peer = hit.peer,
+        incomeType = if (hit.peer.isNotEmpty()) "转账收入" else "经营收款",
+        channelDetail = if (hit.peer.isNotEmpty()) "转账" else "扫码收款",
+        sourceTag = MANUAL_SOURCE,
+      )
+      else -> PayEvent(
+        pkg = WECHAT,
+        channel = "微信",
+        amountCents = hit.amountCents,
+        merchant = "",
+        direction = PayDirection.EXPENSE,
+        title = "微信支付",
+        text = "支付成功 ¥$amount",
+        timestamp = nowMs,
+        sourceTag = MANUAL_SOURCE,
+      )
     }
   }
 
@@ -508,6 +833,14 @@ class IslandAccessibilityService : AccessibilityService() {
     /** 首张截图的延迟（等成功页画出来）与之后的 OCR 间隔（系统限速：两次截图请求间隔须 >333ms）。 */
     private const val OCR_FIRST_DELAY_MS = 200L
     private const val OCR_INTERVAL_MS = 400L
+    /** 两次 takeScreenshot 请求的最小间隔（系统限速 333ms，留点余量）。 */
+    private const val SHOT_MIN_GAP_MS = 360L
+    /** 手动磁贴撞上自动截屏时的重试次数。 */
+    private const val MANUAL_SHOT_RETRIES = 4
+    /** 连续点磁贴的防抖窗口（同一笔在这段时间内只弹一次）。 */
+    private const val MANUAL_TAP_DEBOUNCE_MS = 2_000L
+    /** 手动识屏记到账本里的来源标注。 */
+    private const val MANUAL_SOURCE = "识屏 · 灵动岛"
 
     /** 同一个成功页（同金额）在这段时间内反复被看到，只记一次。 */
     private const val SAME_SUCCESS_PAGE_MS = 300_000L

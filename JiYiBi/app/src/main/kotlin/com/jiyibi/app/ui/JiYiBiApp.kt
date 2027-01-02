@@ -20,13 +20,16 @@ import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -37,6 +40,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -67,9 +71,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
@@ -82,11 +89,15 @@ import com.jiyibi.app.ui.components.pressScale
 import com.jiyibi.app.ui.screens.AddTxSheet
 import com.jiyibi.app.ui.screens.AutoScreen
 import com.jiyibi.app.ui.screens.BudgetSheet
+import com.jiyibi.app.ui.screens.CategorySheet
+import com.jiyibi.app.ui.screens.CustomersReceiptsSheet
+import com.jiyibi.app.ui.screens.DaybookSheet
 import com.jiyibi.app.ui.screens.GuideScreen
 import com.jiyibi.app.ui.screens.HomeScreen
 import com.jiyibi.app.ui.screens.MonthCalendarPopup
 import com.jiyibi.app.ui.screens.PendingCategorySheet
 import com.jiyibi.app.ui.screens.PlanSettlementSheet
+import com.jiyibi.app.ui.screens.QuickReceiptSheet
 import com.jiyibi.app.ui.screens.RuleEditorSheet
 import com.jiyibi.app.ui.screens.SavePlanSheet
 import com.jiyibi.app.ui.screens.SaveScreen
@@ -95,6 +106,7 @@ import com.jiyibi.app.ui.screens.SavingDetailSheet
 import com.jiyibi.app.ui.screens.SavingGoalSheet
 import com.jiyibi.app.ui.screens.StatsScreen
 import com.jiyibi.app.ui.screens.StatsDateState
+import com.jiyibi.app.ui.screens.SubscriptionSheet
 import com.jiyibi.app.ui.screens.TxDetailSheet
 import com.jiyibi.app.ui.screens.WalletEditorSheet
 import com.jiyibi.app.ui.theme.Ds
@@ -103,16 +115,25 @@ import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
 import kotlin.math.sin
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun JiYiBiApp() {
   val ctx = LocalContext.current
+  val haptic = LocalHapticFeedback.current
   remember(ctx) { Ledger.init(ctx) }
   val haze = rememberHazeState()
   var tab by rememberSaveable { mutableStateOf(Tab.Home) }
   val txs = Ledger.txs
   val rules = Ledger.rules
   var showAdd by rememberSaveable { mutableStateOf(false) }
+  var showSubscriptions by rememberSaveable { mutableStateOf(false) }
+  var showReceipts by rememberSaveable { mutableStateOf(false) }
+  var receiptsTab by rememberSaveable { mutableStateOf(0) }
+  var showDaybook by rememberSaveable { mutableStateOf(false) }
+  var showQuickReceipt by rememberSaveable { mutableStateOf(false) }
+  var fabMenuOpen by remember { mutableStateOf(false) }
   var showBudget by rememberSaveable { mutableStateOf(false) }
+  var showCategories by rememberSaveable { mutableStateOf(false) }
   val statsDateState = remember { StatsDateState() }
   var statsCalendarOpen by rememberSaveable { mutableStateOf(false) }
   var detailTx by remember { mutableStateOf<Tx?>(null) }
@@ -154,17 +175,31 @@ fun JiYiBiApp() {
         islandA11yChecked = true
         // 每次回到前台先结清到点的定期存钱：到点自动从钱包扣款并存进存钱罐，再弹提醒。
         Ledger.settleDuePlans()
+        // 自动续费到点：自动补记一笔支出（同钱包同金额已记过则不重复记）。
+        Ledger.settleDueSubscriptions()
       }
     }
     lifecycleOwner.lifecycle.addObserver(obs)
     onDispose { lifecycleOwner.lifecycle.removeObserver(obs) }
   }
-  // 应用一直开着跨过结算时间也能自己发现：每 20 秒看一次有没有到点的定期存钱。
+  // 应用一直开着跨过结算时间也能自己发现：每 20 秒看一次有没有到点的定期存钱 / 自动续费。
   LaunchedEffect(Unit) {
     while (true) {
       collectSettlements()
+      Ledger.settleDueSubscriptions()
       delay(20_000L)
     }
+  }
+  // 主键损坏、从备份恢复后短暂提示用户；几秒后自动收起，点一下也可关掉。
+  LaunchedEffect(Ledger.restoreWarning) {
+    if (Ledger.restoreWarning != null) {
+      delay(3600)
+      Ledger.dismissRestoreWarning()
+    }
+  }
+  // 切页、翻面、关面板时收起 + 号快捷菜单。
+  LaunchedEffect(tab, savingSide, showAdd, showSubscriptions) {
+    fabMenuOpen = false
   }
   LaunchedEffect(Unit) {
     repeat(10) {
@@ -240,6 +275,8 @@ fun JiYiBiApp() {
                   }
                 },
                 onDismissIslandHint = { islandHintClosed = true },
+                onOpenReceipts = { receiptsTab = 0; showReceipts = true },
+                onOpenDaybook = { showDaybook = true },
               )
             },
             back = {
@@ -279,19 +316,43 @@ fun JiYiBiApp() {
               Ledger.confirmPending(tx.id, tx.category, tx.canRemember)
             },
             onPickCategory = { pickTx = it },
-            onToggleRule = { rule, enabled -> Ledger.setRuleEnabled(rule.merchant, enabled) },
+            onToggleRule = { rule, enabled -> Ledger.setRuleEnabled(rule.merchant, enabled, rule.income) },
             onRuleClick = { rule ->
               editingRule = rule
               ruleEditorOpen = true
             },
+            onOpenReceipts = { receiptsTab = 0; showReceipts = true },
+            onOpenDaybook = { showDaybook = true },
+            onOpenQuickReceipt = { showQuickReceipt = true },
           )
           Tab.Guide -> GuideScreen(
             onDone = {
               tab = Tab.Home
               showAdd = true
             },
+            onOpenCategories = { showCategories = true },
           )
         }
+      }
+    }
+
+    // 备份恢复提示：深色胶囊挂在顶部，自动 / 点击收起。
+    AnimatedVisibility(
+      visible = Ledger.restoreWarning != null,
+      enter = fadeIn(tween(200)),
+      exit = fadeOut(tween(180)),
+      modifier = Modifier.align(Alignment.TopCenter),
+    ) {
+      Box(
+        Modifier
+          .statusBarsPadding()
+          .padding(top = 12.dp)
+          .clip(RoundedCornerShape(100.dp))
+          .background(Ds.buttonDark.copy(alpha = 0.92f))
+          .clickable { Ledger.dismissRestoreWarning() }
+          .padding(horizontal = 16.dp, vertical = 9.dp),
+      ) {
+        Text(text = Ledger.restoreWarning ?: "", style = Ds.navLink, color = Color.White)
       }
     }
 
@@ -315,8 +376,21 @@ fun JiYiBiApp() {
         .height(62.dp),
     )
 
+    // 长按 + 号弹出快捷菜单时的透明遮罩：点屏幕任意别处收起菜单（盖在底栏/内容之上，FAB 与菜单之下）。
+    if (fabMenuOpen && tab == Tab.Home && !savingSide) {
+      Box(
+        Modifier
+          .fillMaxSize()
+          .clickable(
+            interactionSource = remember { MutableInteractionSource() },
+            indication = null,
+          ) { fabMenuOpen = false },
+      )
+    }
+
     // Cobalt "send" circle: the only saturated fill on the screen, used for 手动记一笔.
     // Springs in on Home and shrinks away on other tabs / the 存一笔 back side.
+    // 短按记一笔；长按在按钮上方弹出快捷菜单（记一笔 / 自动续费）。
     AnimatedVisibility(
       visible = tab == Tab.Home && !savingSide,
       modifier = Modifier
@@ -330,17 +404,58 @@ fun JiYiBiApp() {
       exit = scaleOut(animationSpec = tween(160, easing = DsMotion.Exit), targetScale = 0.85f) +
         fadeOut(tween(140)),
     ) {
-      val fabInteraction = remember { MutableInteractionSource() }
-      Box(
-        modifier = Modifier
-          .size(52.dp)
-          .pressScale(fabInteraction, 0.93f)
-          .clip(CircleShape)
-          .background(Ds.primary)
-          .clickable(interactionSource = fabInteraction, indication = null) { showAdd = true },
-        contentAlignment = Alignment.Center,
-      ) {
-        DsIcon(DsIconKind.Plus, Color.White, Modifier.size(22.dp), strokeWidth = 2.2.dp)
+      Column(horizontalAlignment = Alignment.End) {
+        AnimatedVisibility(
+          visible = fabMenuOpen,
+          enter = fadeIn(tween(150)) + scaleIn(
+            animationSpec = spring(dampingRatio = 0.78f, stiffness = 460f),
+            initialScale = 0.82f,
+            transformOrigin = TransformOrigin(1f, 1f),
+          ),
+          exit = fadeOut(tween(110)) + scaleOut(
+            animationSpec = tween(140, easing = DsMotion.Exit),
+            targetScale = 0.88f,
+            transformOrigin = TransformOrigin(1f, 1f),
+          ),
+        ) {
+          FabQuickMenu(
+            subscriptionCount = Ledger.subscriptions.size,
+            onAddTx = {
+              fabMenuOpen = false
+              showAdd = true
+            },
+            onOpenSubscriptions = {
+              fabMenuOpen = false
+              showSubscriptions = true
+            },
+          )
+        }
+        Spacer(Modifier.height(10.dp))
+        val fabInteraction = remember { MutableInteractionSource() }
+        Box(
+          modifier = Modifier
+            .size(52.dp)
+            .pressScale(fabInteraction, 0.93f)
+            .clip(CircleShape)
+            .background(Ds.primary)
+            .combinedClickable(
+              interactionSource = fabInteraction,
+              indication = null,
+              onClickLabel = "记一笔",
+              onLongClickLabel = "自动续费",
+              onClick = {
+                fabMenuOpen = false
+                showAdd = true
+              },
+              onLongClick = {
+                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                fabMenuOpen = !fabMenuOpen
+              },
+            ),
+          contentAlignment = Alignment.Center,
+        ) {
+          DsIcon(DsIconKind.Plus, Color.White, Modifier.size(22.dp), strokeWidth = 2.2.dp)
+        }
       }
     }
 
@@ -395,6 +510,19 @@ fun JiYiBiApp() {
       )
     }
 
+    if (showSubscriptions) {
+      SubscriptionSheet(
+        subscriptions = Ledger.subscriptions,
+        wallets = Ledger.wallets,
+        haze = haze,
+        onDismiss = { showSubscriptions = false },
+        onSave = { id, name, cents, cycle, anchor, walletId, category, note, enabled ->
+          Ledger.saveSubscription(id, name, cents, cycle, anchor, walletId, category, note, enabled)
+        },
+        onDelete = { id -> Ledger.deleteSubscription(id) },
+      )
+    }
+
     if (walletEditorOpen) {
       val editing = editingWallet
       val inUse = editing != null && Ledger.walletInUse(editing.id)
@@ -421,7 +549,7 @@ fun JiYiBiApp() {
         deleteBlockedHint = when {
           editing == null -> null
           onlyOne -> "至少要留一个钱包"
-          inUse -> "还有账目、存钱记录或定期存钱计划用着这个钱包，先处理掉才能删"
+          inUse -> "还有账目、存钱记录、定期存钱计划或自动续费在用这个钱包，先处理掉才能删"
           else -> null
         },
       )
@@ -433,6 +561,13 @@ fun JiYiBiApp() {
         haze = haze,
         onDismiss = { showBudget = false },
         onSave = { cents -> Ledger.setBudget(cents) },
+      )
+    }
+
+    if (showCategories) {
+      CategorySheet(
+        haze = haze,
+        onDismiss = { showCategories = false },
       )
     }
 
@@ -494,12 +629,38 @@ fun JiYiBiApp() {
           ruleEditorOpen = false
           editingRule = null
         },
-        onSave = { merchant, category ->
-          Ledger.saveRule(editing?.merchant, merchant, category)
+        onSave = { merchant, category, income ->
+          Ledger.saveRule(editing?.merchant, merchant, category, income)
         },
         onDelete = if (editing != null) {
-          { Ledger.deleteRule(editing.merchant) }
+          { Ledger.deleteRule(editing.merchant, editing.income) }
         } else null,
+      )
+    }
+
+    if (showReceipts) {
+      CustomersReceiptsSheet(
+        haze = haze,
+        initialTab = receiptsTab,
+        onDismiss = { showReceipts = false },
+      )
+    }
+
+    if (showDaybook) {
+      DaybookSheet(
+        haze = haze,
+        onDismiss = { showDaybook = false },
+        onQuickReceipt = {
+          showDaybook = false
+          showQuickReceipt = true
+        },
+      )
+    }
+
+    if (showQuickReceipt) {
+      QuickReceiptSheet(
+        haze = haze,
+        onDismiss = { showQuickReceipt = false },
       )
     }
 
@@ -744,5 +905,99 @@ private fun GlassBottomBar(
         }
       }
     }
+  }
+}
+
+/**
+ * 长按首页 + 号弹出的快捷菜单：短按 + 已经是「记一笔」，长按把「记一笔」和「自动续费」摆出来，
+ * 用户自己添加会员 / 订阅，到扣费日自动记一笔。
+ */
+@Composable
+private fun FabQuickMenu(
+  subscriptionCount: Int,
+  onAddTx: () -> Unit,
+  onOpenSubscriptions: () -> Unit,
+) {
+  Column(
+    modifier = Modifier
+      .width(276.dp)
+      .shadow(
+        elevation = 18.dp,
+        shape = RoundedCornerShape(22.dp),
+        ambientColor = Color(0x33121C31),
+        spotColor = Color(0x40121C31),
+      )
+      .clip(RoundedCornerShape(22.dp))
+      .background(Color.White.copy(alpha = 0.96f))
+      .border(1.dp, Color.White, RoundedCornerShape(22.dp))
+      .padding(6.dp),
+  ) {
+    FabMenuItem(
+      title = "记一笔",
+      subtitle = "支出 / 收入 / 转账",
+      badge = null,
+      isSubscription = false,
+      onClick = onAddTx,
+    )
+    Box(Modifier.padding(horizontal = 10.dp).fillMaxWidth().height(1.dp).background(Ds.hairline))
+    FabMenuItem(
+      title = "自动续费",
+      subtitle = "会员 / 订阅，到期自动记账",
+      badge = if (subscriptionCount > 0) "$subscriptionCount 项" else null,
+      isSubscription = true,
+      onClick = onOpenSubscriptions,
+    )
+  }
+}
+
+@Composable
+private fun FabMenuItem(
+  title: String,
+  subtitle: String,
+  badge: String?,
+  isSubscription: Boolean,
+  onClick: () -> Unit,
+) {
+  Row(
+    modifier = Modifier
+      .fillMaxWidth()
+      .clip(RoundedCornerShape(16.dp))
+      .clickable { onClick() }
+      .padding(horizontal = 10.dp, vertical = 10.dp),
+    verticalAlignment = Alignment.CenterVertically,
+  ) {
+    Box(
+      modifier = Modifier
+        .size(34.dp)
+        .clip(RoundedCornerShape(11.dp))
+        .background(Ds.primaryTint.copy(alpha = 0.55f)),
+      contentAlignment = Alignment.Center,
+    ) {
+      DsIcon(
+        kind = if (isSubscription) DsIconKind.Sparkle else DsIconKind.Plus,
+        tint = Ds.primary,
+        modifier = Modifier.size(15.dp),
+        strokeWidth = 2.0.dp,
+      )
+    }
+    Spacer(Modifier.width(10.dp))
+    Column(Modifier.weight(1f)) {
+      Text(text = title, style = Ds.captionStrong, color = Ds.ink, maxLines = 1)
+      Spacer(Modifier.height(1.dp))
+      Text(text = subtitle, style = Ds.micro, color = Ds.inkSoft, maxLines = 1)
+    }
+    if (badge != null) {
+      Text(
+        text = badge,
+        style = Ds.micro,
+        color = Ds.primary,
+        modifier = Modifier
+          .clip(RoundedCornerShape(100.dp))
+          .background(Ds.primaryTint.copy(alpha = 0.65f))
+          .padding(horizontal = 7.dp, vertical = 2.dp),
+      )
+      Spacer(Modifier.width(4.dp))
+    }
+    DsIcon(DsIconKind.ChevronRight, Ds.inkSoft, Modifier.size(11.dp), strokeWidth = 1.9.dp)
   }
 }

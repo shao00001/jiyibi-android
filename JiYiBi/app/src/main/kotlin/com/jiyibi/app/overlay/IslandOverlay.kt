@@ -153,7 +153,10 @@ object IslandController {
   fun show(context: Context, event: PayEvent): Boolean {
     val app = context.applicationContext
     if (Looper.myLooper() != Looper.getMainLooper()) {
-      main.post { show(app, event) }
+      // 后台线程只能异步投递；投递后如果仍然弹不出来（没有悬浮窗 / 无障碍），要落待确认兜底。
+      main.post {
+        if (!show(app, event)) Ledger.addPendingFromEvent(event)
+      }
       return true
     }
     val acc = IslandAccessibilityService.instance
@@ -172,6 +175,9 @@ object IslandController {
     o.show(event)
     return true
   }
+
+  /** 灵动岛上正在等待用户确认/否决的事件；没有卡片在显示时返回 null。 */
+  fun pendingEvent(): PayEvent? = overlay?.pendingEvent()
 
   fun onAccessibilityChanged(connected: Boolean) {
     runOnMain {
@@ -347,6 +353,12 @@ private class IslandOverlay(private val app: Context) {
   private val event = mutableStateOf<PayEvent?>(null)
   private val visible = mutableStateOf(false)
   private val expanded = mutableStateOf(false)
+  /**
+   * 等待展示的事件队列。灵动岛同一时刻只展示一笔：当前这笔还没被用户确认/否决时，
+   * 后来的事件排队而不是覆盖 [event]（覆盖会让前一笔静默丢失，既没入账也没进待确认）。
+   * 只在主线程读写。
+   */
+  private val queue = ArrayDeque<PayEvent>()
   /** Bumped on every open; the card uses it to reset its drag offset from a previous fold. */
   private val expandTick = mutableIntStateOf(0)
   private var selectedCategory = mutableStateOf("餐饮 · 食堂")
@@ -417,18 +429,40 @@ private class IslandOverlay(private val app: Context) {
   private var otherIslandActive = false
   private val restorePosTask = Runnable { updateTempHidden() }
 
+  /**
+   * 入口：展示一笔新事件。已有胶囊/卡片在等用户处理时只入队，绝不覆盖当前事件；
+   * 队列过长（极端刷屏）时直接把这条放进「待确认」兜底，保证不丢单。
+   */
   fun show(ev: PayEvent) {
+    // event 非空但 visible 还是 false 是 present() 里 morph.snapTo 的极短过渡态，同样算「有当前事件」。
+    if (visible.value || event.value != null) {
+      if (queue.size >= MAX_QUEUE) {
+        Ledger.addPendingFromEvent(ev)
+      } else {
+        queue.addLast(ev)
+      }
+      return
+    }
+    present(ev)
+  }
+
+  /** 真正把一笔事件摆到胶囊/卡片上；交互收尾后队列里的下一条也走这里。 */
+  private fun present(ev: PayEvent) {
     cancelHide()
     selectedCategory.value = when (ev.direction) {
-      PayDirection.INCOME -> "转账收入"
+      // 收入：优先用解析出来的收入类型（经营收款 / 红包 / AA 代收 / 报销 / 工资 …）；没有就按有没有对方名字猜。
+      PayDirection.INCOME -> ev.incomeType.ifBlank {
+        if (ev.peer.isNotEmpty()) "转账收入" else "经营收款"
+      }
       PayDirection.TRANSFER -> Categories.TRANSFER
       else -> guessCategory(ev)
     }
     saveRule.value = ev.direction == PayDirection.EXPENSE &&
       ev.merchant.isNotEmpty() && Ledger.findRule(ev.merchant) == null
-    // 微信支付只默认选微信类钱包，支付宝只默认选支付宝类钱包（列表同样按渠道过滤）。
-    selectedWalletId.value = Ledger.walletsForChannel(ev.channel).firstOrNull()?.id
-      ?: Ledger.defaultWalletId(ev.channel)
+    // 微信支付只默认选微信类钱包，支付宝只默认选支付宝类钱包（经营码收款则优先对公/经营钱包），
+    // 列表同样按渠道 + 渠道明细过滤。
+    selectedWalletId.value = Ledger.walletsForChannel(ev.channel, ev.channelDetail).firstOrNull()?.id
+      ?: Ledger.defaultWalletId(ev.channel, ev.channelDetail)
     if (pillView == null) attach()
     event.value = ev
     expanded.value = false
@@ -444,15 +478,45 @@ private class IslandOverlay(private val app: Context) {
     }
   }
 
-  fun dismiss() {
-    if (!visible.value) return
+  /** 胶囊或卡片还在屏幕上、用户尚未确认/否决的事件；没有则返回 null。 */
+  fun pendingEvent(): PayEvent? = if (visible.value) event.value else null
+
+  /**
+   * 统一收尾：当前事件结束，清理界面状态，然后接着展示队列里的下一条（没有就延时卸载窗口）。
+   *
+   * @param recordPending true = 这笔还没被用户处理就消失了（胶囊超时、下拉打开 App、宿主失效），
+   *   必须先写进「待确认」兜底，绝不让它静默丢单；false = 用户已经明确确认或否决。
+   */
+  private fun finishCurrent(recordPending: Boolean) {
+    val ev = event.value
     cancelHide()
     expanded.value = false
     applyCatcherState()
     visible.value = false
-    main.postDelayed({
-      if (!visible.value) detach()
-    }, 260)
+    // 先清空当前事件，避免 pendingEvent() 在切到下一笔之前还把旧事件当成「正在等确认」。
+    event.value = null
+    if (recordPending && ev != null) {
+      // 返回 null 表示这笔本来就不该记（金额非法 / 忽略方向），此时不提示，避免误导「已放入待确认」。
+      val added = Ledger.addPendingFromEvent(ev)
+      if (added != null) {
+        runCatching { Toast.makeText(app, "未确认，已放入待确认", Toast.LENGTH_SHORT).show() }
+      }
+    }
+    val next = queue.removeFirstOrNull()
+    if (next != null) {
+      // 队列里还有用户没看到的事件：马上接着展示，不用等胶囊卸载。
+      present(next)
+    } else {
+      main.postDelayed({
+        if (!visible.value && event.value == null) detach()
+      }, 260)
+    }
+  }
+
+  /** 显式丢弃当前事件（不记入待确认），队列继续展示下一条。 */
+  fun dismiss() {
+    if (!visible.value || event.value == null) return
+    finishCurrent(false)
   }
 
   fun detach() {
@@ -469,9 +533,20 @@ private class IslandOverlay(private val app: Context) {
     owner = null
   }
 
-  /** Immediate removal, used when the hosting window context is about to disappear. */
+  /**
+   * Immediate removal, used when the hosting window context is about to disappear.
+   * 宿主窗口失效（无障碍服务解绑、overlay 重建）时，当前事件和队列里的事件都不能静默丢：
+   * 全部放进「待确认」兜底，再清理状态并卸载窗口。
+   */
   fun detachNow() {
     cancelHide()
+    event.value?.let { ev ->
+      event.value = null
+      Ledger.addPendingFromEvent(ev)
+    }
+    while (queue.isNotEmpty()) {
+      Ledger.addPendingFromEvent(queue.removeFirst())
+    }
     visible.value = false
     expanded.value = false
     detach()
@@ -557,11 +632,8 @@ private class IslandOverlay(private val app: Context) {
             tempHidden = tempHidden.value,
             morph = { morph.value },
             onExpand = { expandIsland() },
-            onDismiss = {
-              expanded.value = false
-              applyCatcherState()
-              dismiss()
-            },
+            // 胶囊上轻扫隐藏是用户主动丢弃这一笔（不记入待确认），队列继续展示下一条。
+            onDismiss = { finishCurrent(false) },
           )
         }
       }
@@ -647,7 +719,7 @@ private class IslandOverlay(private val app: Context) {
             cardTopDp = cardTopDp,
             category = selectedCategory.value,
             walletId = selectedWalletId.value,
-            walletOptions = event.value?.let { Ledger.walletsForChannel(it.channel) }.orEmpty(),
+            walletOptions = event.value?.let { Ledger.walletsForChannel(it.channel, it.channelDetail) }.orEmpty(),
             saveRule = saveRule.value,
             expandTick = expandTick.intValue,
             tempHidden = tempHidden.value,
@@ -669,17 +741,13 @@ private class IslandOverlay(private val app: Context) {
               event.value?.let { e ->
                 Ledger.addFromIsland(e, selectedCategory.value, saveRule.value, selectedWalletId.value)
               }
-              expanded.value = false
-              applyCatcherState()
-              dismiss()
+              // 用户已确认入账：收尾并继续展示队列里的下一条。
+              finishCurrent(false)
             },
             onCollapse = { collapseToPill() },
             onOpenApp = { openApp() },
-            onDismiss = {
-              expanded.value = false
-              applyCatcherState()
-              dismiss()
-            },
+            // 「不是这笔」= 用户明确否决，直接丢弃；队列继续。
+            onDismiss = { finishCurrent(false) },
           )
         }
       }
@@ -722,17 +790,18 @@ private class IslandOverlay(private val app: Context) {
     }
   }
 
-  /** Pulling the card down opens the app and folds the island away (HyperOS' "下拉杆子打开应用"). */
+  /**
+   * Pulling the card down opens the app and folds the island away (HyperOS' "下拉杆子打开应用").
+   * 用户是去 App 里处理这笔，灵动岛上的事件还没确认 → 先进「待确认」再打开 App，避免静默丢单。
+   */
   private fun openApp() {
-    expanded.value = false
-    applyCatcherState()
+    finishCurrent(true)
     runCatching {
       val intent = Intent(app, MainActivity::class.java).apply {
         addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
       }
       app.startActivity(intent)
     }
-    dismiss()
   }
 
   // ---------------------------------------------------------------------------------------
@@ -853,14 +922,16 @@ private class IslandOverlay(private val app: Context) {
   /**
    * Idle timers. Expanded folds back to the capsule after a short pause (HyperOS
    * default: 5s; we use 6s and reset on every touch inside the card) — the island is
-   * not dismissed, so the info is never lost. Collapsed capsule dismisses itself after
-   * 30s untouched (or 15s if it just came back from the card). The countdown is paused
+   * not dismissed, so the info is never lost. Collapsed capsule folds away after
+   * 30s untouched (or 15s if it just came back from the card); that is "超时未确认", so
+   * the event goes into 待确认 instead of being dropped. The countdown is paused
    * while the environment hides the island (shade open / screen off / locked) and resumes
    * with the remaining time — a covered island never silently times out.
    */
   private fun scheduleAutoHide(delayMs: Long) {
     cancelHide()
-    hideAction = { if (expanded.value) collapseToPill() else dismiss() }
+    // 展开卡 idle 只是折回胶囊（不算超时）；胶囊超时未确认 = 用户没处理这笔 → 进「待确认」而不是静默消失。
+    hideAction = { if (expanded.value) collapseToPill() else finishCurrent(true) }
     hideRemainingMs = delayMs
     startHideIfIdle()
   }
@@ -1230,6 +1301,8 @@ private const val CARD_TOP_GAP_DP = 8f
 private const val PILL_LIFETIME_MS = 30_000L
 private const val PILL_AFTER_COLLAPSE_MS = 15_000L
 private const val EXPANDED_IDLE_MS = 6_000L
+/** 灵动岛等待队列上限：积压超过这个数的新事件直接放进「待确认」，不无限排队。 */
+private const val MAX_QUEUE = 32
 
 @Composable
 private fun ExpandedCard(
@@ -1363,18 +1436,26 @@ private fun ExpandedCard(
       }
     }
     Spacer(Modifier.height(8.dp))
-    if (ev.direction == PayDirection.EXPENSE) {
+    val isExpense = ev.direction == PayDirection.EXPENSE
+    val isIncome = ev.direction == PayDirection.INCOME
+    if (isExpense || isIncome) {
       // One scrollable row of category chips keeps the card as compact as a real island.
+      // 支出用支出分类；收入用收入分类（生活费 / 工资 / 红包 / 经营收款 / AA 代收 / 报销 …），
+      // 收款人可以在卡上直接改分类。转账没有分类可选，仍是单独一行按钮。
+      val chips = if (isIncome) Ledger.incomeCategories else Ledger.expenseCategories
       Row(
         modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
       ) {
-        Categories.all.forEach { c ->
+        chips.forEach { c ->
           IslandChip(text = c, selected = c == category, dark = dark, onClick = { onCategory(c) })
         }
       }
       Spacer(Modifier.height(12.dp))
-      Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    }
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+      if (isExpense) {
+        // 「存为常付」只对支出有意义：记住商家 → 分类，下次同类支出静默入账。
         Row(
           modifier = Modifier
             .clip(RoundedCornerShape(100.dp))
@@ -1396,20 +1477,7 @@ private fun ExpandedCard(
         ) {
           Text(text = "不是这笔", style = Ds.small.copy(fontSize = 13.sp), color = muted)
         }
-        Box(
-          modifier = Modifier
-            .weight(1f)
-            .height(38.dp)
-            .clip(RoundedCornerShape(100.dp))
-            .background(Ds.primary)
-            .clickable(onClick = onConfirm),
-          contentAlignment = Alignment.Center,
-        ) {
-          Text(text = "就这么记", style = Ds.button.copy(fontSize = 14.sp), color = Color.White)
-        }
-      }
-    } else {
-      Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+      } else {
         Box(
           modifier = Modifier
             .height(38.dp)
@@ -1420,17 +1488,17 @@ private fun ExpandedCard(
         ) {
           Text(text = "不是这笔", style = Ds.small.copy(fontSize = 13.sp), color = muted)
         }
-        Box(
-          modifier = Modifier
-            .weight(1f)
-            .height(38.dp)
-            .clip(RoundedCornerShape(100.dp))
-            .background(Ds.primary)
-            .clickable(onClick = onConfirm),
-          contentAlignment = Alignment.Center,
-        ) {
-          Text(text = "就这么记", style = Ds.button.copy(fontSize = 14.sp), color = Color.White)
-        }
+      }
+      Box(
+        modifier = Modifier
+          .weight(1f)
+          .height(38.dp)
+          .clip(RoundedCornerShape(100.dp))
+          .background(Ds.primary)
+          .clickable(onClick = onConfirm),
+        contentAlignment = Alignment.Center,
+      ) {
+        Text(text = "就这么记", style = Ds.button.copy(fontSize = 14.sp), color = Color.White)
       }
     }
     Spacer(Modifier.height(10.dp))

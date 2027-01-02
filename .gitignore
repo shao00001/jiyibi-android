@@ -28,3 +28,7 @@ captures/
 # ---- Private workspace & device backups (never publish) ----
 .workbuddy/
 *.miora
+
+# ---- Local promo video project (large render assets, not published) ----
+promo-video/
+记一笔宣传片.mp4

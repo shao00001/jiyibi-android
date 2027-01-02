@@ -59,6 +59,28 @@
                 android:value="Payment reminder capsule shown over other apps after a WeChat or Alipay payment" />
         </service>
 
+        <!-- 控制中心 / 通知栏磁贴「记一笔·识屏」：点一下截屏识别（手动兜底，平时静默） -->
+        <service
+            android:name=".service.QuickCaptureTile"
+            android:exported="true"
+            android:icon="@drawable/ic_tile_scan"
+            android:label="@string/tile_capture_label"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
+        <!-- 磁贴的透明触发页：不显示任何界面，只等通知栏收起后让无障碍服务截屏识别 -->
+        <activity
+            android:name=".service.QuickCaptureActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:launchMode="singleTop"
+            android:noHistory="true"
+            android:taskAffinity="com.jiyibi.app.quickcapture"
+            android:theme="@style/Theme.JiYiBi.Capture" />
+
         <!-- 定期存钱到点结算：系统闹钟叫醒、开机/改时间后重新对表 -->
         <receiver
             android:name=".service.PlanAlarmReceiver"

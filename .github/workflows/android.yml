@@ -1,0 +1,59 @@
+name: Android CI
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+
+jobs:
+  build:
+    name: 构建与单元测试
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: JiYiBi
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+
+      - name: 安装 JDK 17 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: 安装 Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: 'platforms;android-37.2 build-tools;37.0.0 platform-tools'
+
+      - name: 接受 Android SDK 许可证
+        run: yes | sdkmanager --licenses || true
+
+      - name: 缓存 Gradle 构建产物
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+            JiYiBi/.gradle
+          key: gradle-${{ runner.os }}-${{ hashFiles('JiYiBi/**/*.gradle.kts', 'JiYiBi/gradle/libs.versions.toml', 'JiYiBi/gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: |
+            gradle-${{ runner.os }}-
+
+      - name: 授予 gradlew 执行权限
+        run: chmod +x gradlew
+
+      - name: 构建 debug APK
+        run: ./gradlew :app:assembleDebug
+
+      - name: 运行单元测试
+        run: ./gradlew :app:testDebugUnitTest
+
+      - name: 上传 debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-debug-apk
+          path: JiYiBi/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error

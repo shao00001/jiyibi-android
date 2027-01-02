@@ -34,7 +34,7 @@ enum class Tab(val label: String, val icon: DsIconKind) {
   Home("账本", DsIconKind.Book),
   Stats("统计", DsIconKind.Chart),
   Auto("自动", DsIconKind.Bolt),
-  Guide("权限", DsIconKind.Shield),
+  Guide("设置", DsIconKind.Shield),
 }
 
 data class Tx(
@@ -58,6 +58,24 @@ data class Tx(
   val toWalletId: String = "",
   /** 对外转账的对方名字，或收款时的对方名字。 */
   val peer: String = "",
+  /** 收款方式 / 渠道细节：扫码收款 / 经营码 / 群收款 / 红包 / 赞赏码 / 转账 / 现金… */
+  val channelDetail: String = "",
+  /** 付款方 / 客户名（收款时记录对方名字，可空）。 */
+  val payer: String = "",
+  /** 订单金额（未扣手续费）；0 表示等于 [amountCents]。 */
+  val grossCents: Int = 0,
+  /** 手续费（到账净额 = 订单额 − 手续费）。 */
+  val feeCents: Int = 0,
+  /** 退款冲减的原收入 id；空表示不是退款行。 */
+  val refundOf: String = "",
+  /** 原收入已被累计退款金额。 */
+  val refundedCents: Int = 0,
+  /** 关联的客户档案 id。 */
+  val customerId: String = "",
+  /** 项目 / 服务名（选填）。 */
+  val project: String = "",
+  /** 核销的应收单 id（仅应收核销生成的收入有值）。 */
+  val receivableId: String = "",
 ) {
   val initial: String
     get() = if (isInternalTransfer) "转" else merchant.trim().take(1).ifEmpty { "记" }
@@ -65,8 +83,14 @@ data class Tx(
   val isInternalTransfer: Boolean get() = kind == TxKind.TRANSFER && toWalletId.isNotEmpty()
   val isExternalTransfer: Boolean get() = kind == TxKind.TRANSFER && toWalletId.isEmpty()
 
+  /** 是否是退款冲减行（金额为负的收入行）。 */
+  val isRefund: Boolean get() = kind == TxKind.INCOME && (refundOf.isNotEmpty() || amountCents < 0)
+
   /** 是否能把这个商户记成规则：必须有商户名，且不是「微信支付」这类渠道兜底名。 */
   val canRemember: Boolean get() = canRememberMerchant(merchant)
+
+  /** 订单额：未记录时按到账金额算。 */
+  val grossAmountCents: Int get() = if (grossCents > 0) grossCents else amountCents
 
   /** 是否计入「支出」：普通支出和转给别人的钱都算，钱包互转不算。 */
   val countsAsExpense: Boolean get() = kind == TxKind.EXPENSE || isExternalTransfer
@@ -82,8 +106,35 @@ data class Rule(
   val category: String,
   val hits: Int = 0,
   val enabled: Boolean = true,
+  /** true = 收入规则（对收入事件生效）；false = 支出规则。 */
+  val income: Boolean = false,
 ) {
   val initial: String get() = merchant.trim().take(1).ifEmpty { "规" }
+}
+
+/** 客户 / 常客档案：收入里能拿到名字的人自动建档，也可以手动补充。 */
+data class Customer(
+  val id: String,
+  val name: String,
+  val note: String = "",
+  val firstAt: Long = 0L,
+  val lastAt: Long = 0L,
+)
+
+/** 应收 / 赊账单：待收 = 订单金额 − 已收金额。 */
+data class Receivable(
+  val id: String,
+  val customerId: String = "",
+  val customerName: String,
+  val amountCents: Int,
+  val paidCents: Int = 0,
+  val createdAt: Long = System.currentTimeMillis(),
+  val dueAt: Long = 0L,
+  val note: String = "",
+  val closed: Boolean = false,
+) {
+  val outstandingCents: Int get() = (amountCents - paidCents).coerceAtLeast(0)
+  val initial: String get() = customerName.trim().take(1).ifEmpty { "应" }
 }
 
 /**
@@ -142,6 +193,38 @@ data class SavePlan(
     }
 }
 
+/** 自动续费的扣费周期：每周 / 每月 / 每季 / 每年。 */
+enum class SubCycle(val label: String) {
+  WEEKLY("每周"),
+  MONTHLY("每月"),
+  QUARTERLY("每季"),
+  YEARLY("每年"),
+}
+
+/**
+ * 用户自己添加的自动续费 / 会员订阅（视频会员、网盘、iCloud…）。
+ * App 不会真的去扣款：只在扣费日从 [walletId] 自动记一笔支出（[category]），
+ * 并提醒「这笔钱到期了」；若同钱包同金额的扣款已经被通知/手动记过，则不重复记。
+ *
+ * [anchorEpochMillis] 是用户选的扣费日锚点（本地零点），按月/季/年续费时日期天数锚定它，
+ * 小月落到月末（31 日 → 2 月 28 日），下个月仍回到 31 日，不会越扣越早。
+ * [nextEpochMillis] 是下一次还没记账的扣费日（本地零点）。
+ */
+data class Subscription(
+  val id: String,
+  val name: String,
+  val amountCents: Int,
+  val cycle: SubCycle = SubCycle.MONTHLY,
+  val anchorEpochMillis: Long = System.currentTimeMillis(),
+  val nextEpochMillis: Long = System.currentTimeMillis(),
+  val walletId: String = "",
+  val category: String = "其他",
+  val note: String = "",
+  val enabled: Boolean = true,
+) {
+  val initial: String get() = name.trim().take(1).ifEmpty { "续" }
+}
+
 /** 「记一笔」面板交出来的草稿，由 Ledger.addManual 统一落账。 */
 data class ManualEntry(
   val kind: TxKind,
@@ -165,7 +248,11 @@ object Categories {
   /** 转账的固定分类（不进入普通支出分类网格）。 */
   const val TRANSFER = "转账"
 
-  val income = listOf("生活费", "工资", "兼职", "奖学金", "红包", "转账收入", "其他")
+  /** 收入分类：既覆盖个人（生活费 / 工资 / 红包），也覆盖收款人（经营收款 / AA 代收 / 报销 等）。 */
+  val income = listOf(
+    "生活费", "工资", "兼职", "奖学金", "红包", "转账收入",
+    "经营收款", "AA 代收", "报销", "退款", "利息", "其他",
+  )
 
   fun short(category: String): String = category.substringBefore(" · ")
 

@@ -2,4 +2,18 @@
     <string name="app_name">记一笔</string>
     <string name="island_accessibility_label">顶部灵动岛</string>
     <string name="island_accessibility_desc">用来把付款灵动岛画到屏幕最顶端，并检测通知栏是否下拉、是否有其他超级岛正在显示（只看窗口位置，不读取任何屏幕内容），以便自动隐藏或让位。</string>
+
+    <!-- 通知栏磁贴「记一笔·识屏」 -->
+    <string name="tile_capture_label">记一笔·识屏</string>
+    <string name="tile_capture_ready">识别微信好友转账页</string>
+    <string name="tile_capture_off">先开启无障碍读屏</string>
+    <string name="tile_need_accessibility">先在「记一笔」里开启无障碍读屏</string>
+    <string name="tile_not_recognized">没认出好友转账或收款结果页，换个页面再试</string>
+    <string name="tile_already_auto">这笔已经自动识别过了</string>
+    <string name="tile_already_shown">顶部已经在等确认这笔</string>
+    <string name="tile_other_pending">先处理顶部那笔待确认的</string>
+    <string name="tile_not_shown">没能显示灵动岛，检查悬浮窗权限</string>
+    <string name="tile_timeout">识别超时，请再试一次</string>
+    <string name="tile_unsupported">系统版本不支持截屏识别（需 Android 11 及以上）</string>
+    <string name="tile_busy">正在识别，请稍候</string>
 </resources>

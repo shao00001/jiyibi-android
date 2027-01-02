@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: 贡献指南
+    url: CONTRIBUTING.md
+    about: 环境要求、构建与单元测试命令、提交与 PR 规范
+  - name: 安全与隐私说明
+    url: SECURITY.md
+    about: 本地隐私模型、数据存储位置与漏洞报告流程
+  - name: 自动记账覆盖矩阵
+    url: docs/自动记账覆盖矩阵.md
+    about: 各支付场景的实测状态、代码依据与待真机确认项

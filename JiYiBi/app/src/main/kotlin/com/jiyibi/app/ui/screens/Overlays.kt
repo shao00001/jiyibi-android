@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -89,7 +90,7 @@ import java.util.Locale
  * soft spring rise from the bottom, scrim fade, and a quick 200ms accelerated drop on close.
  */
 @Composable
-private fun GlassSheet(
+internal fun GlassSheet(
   haze: HazeState,
   onDismiss: () -> Unit,
   content: @Composable ColumnScope.(close: () -> Unit) -> Unit,
@@ -128,7 +129,8 @@ private fun GlassSheet(
     }
     AnimatedVisibility(
       visible = shown,
-      modifier = Modifier.align(Alignment.BottomCenter),
+      // 内容比屏幕高的面板（表单类）最高只到状态栏下方，标题不会被时钟盖住。
+      modifier = Modifier.align(Alignment.BottomCenter).statusBarsPadding(),
       enter = slideInVertically(
         animationSpec = spring(dampingRatio = 0.88f, stiffness = 380f),
         initialOffsetY = { it },
@@ -164,7 +166,7 @@ private fun GlassSheet(
 }
 
 @Composable
-private fun SheetHeader(title: String, subtitle: String? = null, onClose: (() -> Unit)? = null) {
+internal fun SheetHeader(title: String, subtitle: String? = null, onClose: (() -> Unit)? = null) {
   Row(verticalAlignment = Alignment.Top) {
     Column(Modifier.weight(1f)) {
       Text(text = title, style = Ds.title, color = Ds.ink)
@@ -190,7 +192,7 @@ private fun SheetHeader(title: String, subtitle: String? = null, onClose: (() ->
 }
 
 @Composable
-private fun SheetLabel(text: String, modifier: Modifier = Modifier) {
+internal fun SheetLabel(text: String, modifier: Modifier = Modifier) {
   Text(text = text, style = Ds.captionStrong, color = Ds.inkMuted, modifier = modifier.padding(bottom = 8.dp))
 }
 
@@ -204,7 +206,7 @@ internal fun sanitizeAmount(raw: String): String? {
 }
 
 @Composable
-private fun SwitchLine(
+internal fun SwitchLine(
   title: String,
   subtitle: String,
   checked: Boolean,
@@ -257,9 +259,9 @@ fun TxDetailSheet(
   val external = tx.isExternalTransfer
   val transferOk = !internal || (toWalletId.isNotEmpty() && toWalletId != walletId)
   val amountText = when {
-    tx.kind == TxKind.INCOME -> "+${yuan(tx.amountCents)}"
+    tx.kind == TxKind.INCOME -> (if (tx.amountCents < 0) "-" else "+") + yuan(kotlin.math.abs(tx.amountCents))
     internal -> "¥${yuan(tx.amountCents)}"
-    else -> "-${yuan(tx.amountCents)}"
+    else -> "-${yuan(kotlin.math.abs(tx.amountCents))}"
   }
 
   GlassSheet(haze = haze, onDismiss = onDismiss) { close ->
@@ -325,7 +327,7 @@ fun TxDetailSheet(
         CategoryChipGrid(
           selected = category,
           onSelect = { category = it },
-          categories = if (tx.kind == TxKind.INCOME) Categories.income else Categories.all,
+          categories = if (tx.kind == TxKind.INCOME) Ledger.incomeCategories else Ledger.expenseCategories,
         )
         Spacer(Modifier.height(14.dp))
       }
@@ -415,8 +417,8 @@ fun AddTxSheet(
   var kind by remember { mutableStateOf(TxKind.EXPENSE) }
   var amount by remember { mutableStateOf("") }
   var merchant by remember { mutableStateOf("") }
-  var category by remember { mutableStateOf(Categories.all.first()) }
-  var incomeCategory by remember { mutableStateOf(Categories.income.first()) }
+  var category by remember { mutableStateOf(Ledger.expenseCategories.firstOrNull() ?: "其他") }
+  var incomeCategory by remember { mutableStateOf(Ledger.incomeCategories.firstOrNull() ?: "其他") }
   var walletId by remember {
     mutableStateOf(wallets.firstOrNull { it.kind == WalletKind.WECHAT }?.id ?: firstWallet)
   }
@@ -449,9 +451,9 @@ fun AddTxSheet(
     SheetHeader(
       title = "记一笔",
       subtitle = when (kind) {
-        TxKind.EXPENSE -> "手动补一笔，不依赖通知"
-        TxKind.INCOME -> "收到的钱记这里，会算进结余"
-        TxKind.TRANSFER -> "自己钱包互转不算支出；转给别人算支出"
+        TxKind.EXPENSE -> "手动补一笔"
+        TxKind.INCOME -> "收到的钱记这里"
+        TxKind.TRANSFER -> "钱包互转不算支出，转给别人算"
       },
       onClose = close,
     )
@@ -538,10 +540,14 @@ fun AddTxSheet(
           CategoryChipGrid(
             selected = incomeCategory,
             onSelect = { incomeCategory = it },
-            categories = Categories.income,
+            categories = Ledger.incomeCategories,
           )
         } else {
-          CategoryChipGrid(selected = category, onSelect = { category = it; categoryTouched = true })
+          CategoryChipGrid(
+            selected = category,
+            onSelect = { category = it; categoryTouched = true },
+            categories = Ledger.expenseCategories,
+          )
         }
         Spacer(Modifier.height(14.dp))
         SheetLabel("钱包")
@@ -645,7 +651,7 @@ fun WalletEditorSheet(
     SheetHeader(
       title = if (existing) "编辑钱包" else "新钱包",
       subtitle = if (existing) "这个钱包有 $txCount 笔记录，现在还剩 ¥${yuan(currentBalance)}"
-      else "微信 / 支付宝 / 银行卡 / 现金，或者自己起个名字",
+      else "起个名字并选择类型",
       onClose = close,
     )
     SheetLabel("名字")
@@ -678,9 +684,9 @@ fun WalletEditorSheet(
     Spacer(Modifier.height(8.dp))
     Text(
       text = if (existing) {
-        if (currentBalance < 0) "现在显示透支 ¥${yuan(currentBalance)}，按实际余额填一下就能校准。"
-        else "按实际余额改一下，之前记的账不动；之后每花一笔、转一笔，这里会自动跟着变。"
-      } else "填现在钱包里的钱，之后记账会自动扣减或累加。",
+        if (currentBalance < 0) "现在透支 ¥${yuan(currentBalance)}，按实际余额填一下就能校准。"
+        else "按实际余额校准，之前记的账不动。"
+      } else "钱包里现在有多少钱（选填）。",
       style = Ds.micro,
       color = Ds.inkSoft,
     )
@@ -743,16 +749,20 @@ fun PendingCategorySheet(
   GlassSheet(haze = haze, onDismiss = onDismiss) { close ->
     SheetHeader(
       title = "改一下分类",
-      subtitle = "${tx.merchant} · ¥${yuan(tx.amountCents)} · ${dayLabel(tx.epochMillis)} ${formatClock(tx.epochMillis)}",
+      subtitle = "${tx.merchant} · ¥${yuan(kotlin.math.abs(tx.amountCents))} · ${dayLabel(tx.epochMillis)} ${formatClock(tx.epochMillis)}",
       onClose = close,
     )
     SheetLabel("这笔算作什么")
-    CategoryChipGrid(selected = category, onSelect = { category = it })
+    CategoryChipGrid(
+      selected = category,
+      onSelect = { category = it },
+      categories = if (tx.kind == TxKind.INCOME) Ledger.incomeCategories else Ledger.expenseCategories,
+    )
     Spacer(Modifier.height(14.dp))
     if (ruleAllowed) {
       SwitchLine(
         title = "记住「${tx.merchant}」",
-        subtitle = "以后再付给 ${tx.merchant}，直接记到 ${Categories.short(category)}，不再弹窗",
+        subtitle = "以后直接记到 ${Categories.short(category)}，不再弹窗",
         checked = rememberRule,
         onCheckedChange = { rememberRule = it },
       )
@@ -780,34 +790,67 @@ fun RuleEditorSheet(
   initial: Rule?,
   haze: HazeState,
   onDismiss: () -> Unit,
-  onSave: (merchant: String, category: String) -> Unit,
+  onSave: (merchant: String, category: String, income: Boolean) -> Unit,
   onDelete: (() -> Unit)? = null,
+  defaultIncome: Boolean = false,
 ) {
+  var income by remember(initial?.merchant, defaultIncome) {
+    mutableStateOf(initial?.income ?: defaultIncome)
+  }
   var merchant by remember(initial?.merchant) { mutableStateOf(initial?.merchant ?: "") }
-  var category by remember(initial?.merchant) { mutableStateOf(initial?.category ?: "餐饮 · 食堂") }
+  var category by remember(initial?.merchant, defaultIncome) {
+    mutableStateOf(
+      initial?.category ?: if (initial?.income == true || defaultIncome) {
+        Ledger.incomeCategories.firstOrNull() ?: "其他"
+      } else {
+        Ledger.expenseCategories.firstOrNull() ?: "其他"
+      },
+    )
+  }
   val valid = merchant.trim().isNotEmpty()
 
   GlassSheet(haze = haze, onDismiss = onDismiss) { close ->
     SheetHeader(
       title = if (initial == null) "新规则" else "编辑规则",
       subtitle = if (initial == null) "告诉记一笔：这个商户以后怎么记"
-      else "已自动入账 ${initial.hits} 次，可以改名、换分类或停用",
+      else "已自动入账 ${initial.hits} 次",
       onClose = close,
     )
-    SheetLabel("商户名")
+    if (initial == null) {
+      Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        DsChip(
+          text = "支出规则",
+          selected = !income,
+          onClick = {
+            income = false
+            category = Ledger.expenseCategories.firstOrNull() ?: "其他"
+          },
+          modifier = Modifier.weight(1f),
+        )
+        DsChip(
+          text = "收入规则",
+          selected = income,
+          onClick = {
+            income = true
+            category = Ledger.incomeCategories.firstOrNull() ?: "其他"
+          },
+          modifier = Modifier.weight(1f),
+        )
+      }
+      Spacer(Modifier.height(12.dp))
+    }
+    SheetLabel(if (income) "付款方 / 触发词" else "商户名")
     DsTextField(
       value = merchant,
       onValueChange = { if (it.length <= 20) merchant = it },
-      placeholder = "和付款通知里显示的一致，如 蜜雪冰城",
+      placeholder = if (income) "收到款时显示的对方名字，如 张三" else "和付款通知里显示的一致，如 蜜雪冰城",
     )
     Spacer(Modifier.height(14.dp))
     SheetLabel("自动记到")
-    CategoryChipGrid(selected = category, onSelect = { category = it })
-    Spacer(Modifier.height(12.dp))
-    Text(
-      text = "打开「自动记账」开关后，这个商户的付款会自动入账，不再弹窗打扰你。",
-      style = Ds.micro,
-      color = Ds.inkSoft,
+    CategoryChipGrid(
+      selected = category,
+      onSelect = { category = it },
+      categories = if (income) Ledger.incomeCategories else Ledger.expenseCategories,
     )
     Spacer(Modifier.height(16.dp))
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -829,7 +872,7 @@ fun RuleEditorSheet(
         text = if (initial == null) "添加规则" else "保存",
         onClick = {
           if (valid) {
-            onSave(merchant.trim(), category)
+            onSave(merchant.trim(), category, income)
             close()
           }
         },
@@ -857,7 +900,7 @@ fun BudgetSheet(
   GlassSheet(haze = haze, onDismiss = onDismiss) { close ->
     SheetHeader(
       title = "本月预算",
-      subtitle = "只用来算「还剩多少」，不会限制你记账",
+      subtitle = "每月支出参考线",
       onClose = close,
     )
     AmountField(value = amount, onValueChange = { raw -> sanitizeAmount(raw)?.let { amount = it } })
@@ -902,7 +945,7 @@ fun SavingGoalSheet(
   GlassSheet(haze = haze, onDismiss = onDismiss) { close ->
     SheetHeader(
       title = "存钱目标",
-      subtitle = "给存下的钱一个去处，进度会显示在「存一笔」页",
+      subtitle = "进度会显示在「存一笔」页",
       onClose = close,
     )
     SheetLabel("目标名字")
@@ -918,7 +961,7 @@ fun SavingGoalSheet(
     PresetAmountRow(presets = listOf(500, 1000, 2000, 5000), selectedCents = cents, onPick = { amount = it.toString() })
     Spacer(Modifier.height(14.dp))
     Text(
-      text = "目标只是给自己看的进度条：手动存下的只记在存钱罐里，不会改动钱包余额；定期存钱会从对应钱包自动扣款，也可以随时退回。",
+      text = "手动存下的只记存钱罐；定期存钱从钱包自动扣款，可随时退回。",
       style = Ds.micro,
       color = Ds.inkSoft,
     )
@@ -967,9 +1010,9 @@ fun SavingDetailSheet(
     else -> "手动存入（只记存钱罐）"
   }
   val explain = when {
-    returned -> "这笔钱已经退回「$walletName」，不再计入存钱罐累计，钱包余额也已经加回来。反悔了可以点「重新存下」，再按原金额从「$walletName」扣一次。"
-    canReturn -> "这笔钱已按定期计划从「$walletName」自动扣掉并存入存钱罐。想放回钱包，点下面的「退回」。"
-    else -> "手动存下的钱只记在存钱罐里，不会改动钱包余额。"
+    returned -> "已退回「$walletName」，可点「重新存下」再扣一次。"
+    canReturn -> "已从「$walletName」自动扣款存入存钱罐，可点「退回」放回钱包。"
+    else -> "手动存入，不动钱包余额。"
   }
   GlassSheet(haze = haze, onDismiss = onDismiss) { close ->
     Row(
@@ -1113,7 +1156,7 @@ fun SavePlanSheet(
   GlassSheet(haze = haze, onDismiss = onDismiss) { close ->
     SheetHeader(
       title = "定期存钱 · ${wallet.name}",
-      subtitle = "到点自动从「${wallet.name}」扣款存入存钱罐并提醒你，App 没开着也会提醒；扣完可随时退回",
+      subtitle = "到点自动从「${wallet.name}」扣款存入存钱罐，可随时退回",
       onClose = close,
     )
     SheetLabel("每次存多少")
@@ -1141,7 +1184,7 @@ fun SavePlanSheet(
       )
       Spacer(Modifier.height(6.dp))
       Text(
-        text = "一个月结算一次：遇到小月自动落到当月最后一天（比如 31 日 → 2 月 28 日）。",
+        text = "每月一次，小月自动落到月末。",
         style = Ds.micro,
         color = Ds.inkSoft,
       )
@@ -1160,7 +1203,7 @@ fun SavePlanSheet(
       }
       Spacer(Modifier.height(6.dp))
       Text(
-        text = "自定义时间：点中间的数字可直接输入天数（1–365）；从设置这一刻算起，满 $intervalDays 天自动扣款并提醒。",
+        text = "点数字可直接输入天数（1–365），满 $intervalDays 天自动扣款。",
         style = Ds.micro,
         color = Ds.inkSoft,
       )
@@ -1348,7 +1391,7 @@ fun PlanSettlementSheet(
   GlassSheet(haze = haze, onDismiss = onDismiss) { close ->
     SheetHeader(
       title = "定期存钱到点了",
-      subtitle = "已按计划自动从钱包扣款并存进存钱罐；想放回去，点「退回」就能回到原钱包",
+      subtitle = "已按计划从钱包扣款存入存钱罐，可点「退回」放回原钱包",
       onClose = close,
     )
     settlements.forEachIndexed { index, item ->
@@ -1403,7 +1446,7 @@ fun PlanSettlementSheet(
           if (left < 0) {
             Spacer(Modifier.height(6.dp))
             Text(
-              text = "扣完后「${item.walletName}」已透支 ¥${yuan(-left)}，点退回可补回",
+              text = "「${item.walletName}」已透支 ¥${yuan(-left)}，点退回可补回",
               style = Ds.micro,
               color = Ds.danger,
             )
@@ -1427,7 +1470,7 @@ fun PlanSettlementSheet(
 
 /** 预算 / 存钱目标共用的一行常用金额 chip。presets 单位是元。 */
 @Composable
-private fun PresetAmountRow(
+internal fun PresetAmountRow(
   presets: List<Int>,
   selectedCents: Int,
   onPick: (Int) -> Unit,
@@ -1452,7 +1495,7 @@ private fun PresetAmountRow(
   }
 }
 
-private fun centsToPlain(cents: Int): String {
+internal fun centsToPlain(cents: Int): String {
   val yuan = cents / 100
   val fen = cents % 100
   return if (fen == 0) yuan.toString() else String.format(Locale.US, "%d.%02d", yuan, fen)

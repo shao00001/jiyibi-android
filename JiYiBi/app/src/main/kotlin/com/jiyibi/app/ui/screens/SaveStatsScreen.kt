@@ -218,12 +218,6 @@ fun SaveStatsScreen(onExit: () -> Unit) {
               }
             }
           }
-          Spacer(Modifier.height(12.dp))
-          Text(
-            text = "在「存一笔」里选中对应钱包，就能修改金额、周期或取消计划。",
-            style = Ds.micro,
-            color = Ds.inkSoft,
-          )
         }
       }
     }
@@ -274,14 +268,6 @@ fun SaveStatsScreen(onExit: () -> Unit) {
         }
       }
     }
-
-    Text(
-      text = "手动存下的只记在存钱罐里 · 定期存钱到点自动从钱包扣款，退回后不再计入",
-      style = Ds.micro,
-      color = Ds.inkSoft,
-      textAlign = TextAlign.Center,
-      modifier = Modifier.fillMaxWidth().padding(top = 24.dp),
-    )
   }
 }
 

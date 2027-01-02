@@ -264,11 +264,16 @@ fun CategoryChipGrid(
   modifier: Modifier = Modifier,
   categories: List<String> = Categories.all,
 ) {
+  // 分类列表变化后，已选分类若已不存在则回退「其他」/首项，避免没有任何高亮。
+  val selectedSafe = categories.firstOrNull { it == selected }
+    ?: categories.firstOrNull { it == "其他" }
+    ?: categories.firstOrNull()
+    ?: selected
   Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
     categories.chunked(3).forEach { row ->
       Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         row.forEach { c ->
-          DsChip(c, selected == c, { onSelect(c) }, Modifier.weight(1f))
+          DsChip(c, selectedSafe == c, { onSelect(c) }, Modifier.weight(1f))
         }
       }
     }

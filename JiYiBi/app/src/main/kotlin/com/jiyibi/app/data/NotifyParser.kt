@@ -27,6 +27,14 @@ data class PayEvent(
   val timestamp: Long,
   /** 转账对方/收款对方的名字，解析不出来时为空串。 */
   val peer: String = "",
+  /** 识别来源标注（手动识屏 = 「识屏 · 灵动岛」）；空串用默认的「通知监听 · 灵动岛」。 */
+  val sourceTag: String = "",
+  /** 收入推荐分类：经营收款 / 红包 / AA 代收 / 报销 / 工资 / 转账收入 等；非收入为空串。 */
+  val incomeType: String = "",
+  /** 收款方式细节：扫码收款 / 经营码 / 群收款 / 红包 / 赞赏码 / 转账；其它方向为空串。 */
+  val channelDetail: String = "",
+  /** 是否是退款到账（方向仍是 INCOME，金额取退款金额；由账本按退款冲减处理）。 */
+  val isRefund: Boolean = false,
 )
 
 object NotifyParser {
@@ -38,16 +46,23 @@ object NotifyParser {
   private val symbolMoneyRe = Regex("""[¥￥]\s*([0-9]{1,6}(?:\.[0-9]{1,2})?)""")
 
   /**
-   * 永远不记的噪声：退款、未完成、理财搬运、营销与系统提示。
+   * 永远不记的噪声：未完成、理财搬运、营销与系统提示。
    * 注意「已到账 / 转入 / 转出 / 充值」不能放这里：真实的收款 / 转账通知常带这些词
    * （如「转账已到账」），放进硬噪声会把收入整条丢掉。
+   * 「退款 / 退回」也不再放这里：单独按退款事件解析（见 [parse]），用于冲减原收入。
    */
   private val hardNoise = listOf(
-    "退款", "退回", "待支付", "待付款", "未支付", "支付失败", "付款失败", "交易关闭", "已取消",
+    "待支付", "待付款", "未支付", "支付失败", "付款失败", "交易关闭", "已取消",
     "领取", "积分", "优惠", "立减", "返现",
-    "余额宝", "零钱通", "提现", "理财", "蚂蚁森林", "能量", "签到",
+    "余额宝", "零钱通", "理财", "蚂蚁森林", "能量", "签到",
     "账单已出", "还款", "验证码", "登录", "安全提醒", "绑定", "开通",
   )
+
+  /** 带「退款」字样但其实是营销话术的，不当作退款事件。 */
+  private val refundNoise = listOf("不支持退款", "不支持退", "无理由退款", "退款保障", "退款无忧", "可退款", "退款说明")
+
+  /** 含「提现」时只有同时带这些词才算经营性收款（普通零钱提现不算收入）。 */
+  private val cashOutAllowWords = listOf("经营", "商户", "收款")
 
   private val expenseWords = listOf("已支付", "付款成功", "支付成功", "支出", "消费", "已付款", "扣款成功", "成功付款", "付款金额")
 
@@ -99,6 +114,31 @@ object NotifyParser {
     return s
   }
 
+  /** 收入方式细节推断：经营码 / 红包 / 群收款 / 赞赏码 / 转账 / 扫码收款 / 收款。 */
+  private fun inferChannelDetail(text: String, incomingTransfer: Boolean): String = when {
+    listOf("经营收款", "经营账户", "商户收款", "商家收款", "收款商业版", "经营码", "商户号")
+      .any { text.contains(it) } -> "经营码"
+    text.contains("红包") -> "红包"
+    listOf("群收款", "AA收款", "群聊收款").any { text.contains(it) } -> "群收款"
+    text.contains("赞赏") -> "赞赏码"
+    incomingTransfer && text.contains("转账") -> "转账"
+    listOf("收款", "收款到账", "收款成功", "已收款", "向你付款", "向您付款", "微信支付收款", "扫码")
+      .any { text.contains(it) } -> "扫码收款"
+    else -> "收款"
+  }
+
+  /** 收入推荐分类推断（优先级从高到低：红包/赞赏 → AA 代收 → 报销 → 工资 → 转账 → 经营收款）。 */
+  private fun inferIncomeType(text: String, channelDetail: String, incomingTransfer: Boolean): String = when {
+    text.contains("红包") || channelDetail == "红包" || channelDetail == "赞赏码" -> "红包"
+    channelDetail == "群收款" -> "AA 代收"
+    listOf("群收款", "AA").any { text.contains(it) } -> "AA 代收"
+    text.contains("报销") -> "报销"
+    listOf("工资", "薪资", "代发工资").any { text.contains(it) } -> "工资"
+    incomingTransfer -> "转账收入"
+    channelDetail == "经营码" || channelDetail == "扫码收款" -> "经营收款"
+    else -> "转账收入"
+  }
+
   private fun outgoingPeer(text: String): String {
     cleanPeer(toPeerRe1.find(text)?.groupValues?.get(1)).let { if (it.isNotEmpty()) return it }
     return cleanPeer(toPeerRe2.find(text)?.groupValues?.get(1))
@@ -123,9 +163,22 @@ object NotifyParser {
     fun ignored() = PayEvent(pkg, channel, 0, "", PayDirection.IGNORE, title, merged, timestamp)
 
     if (hardNoise.any { merged.contains(it) }) return ignored()
+    // 「提现」是条件噪声：普通零钱提现不是收入，但带经营/商户/收款语境时放行
+    if (merged.contains("提现") && cashOutAllowWords.none { merged.contains(it) }) return ignored()
 
     val cents = parseAmountCents(merged) ?: return null
     if (cents <= 0) return null
+
+    // 退款到账：方向按 INCOME 交给账本做冲减（负向收入 + 原收入 refundedCents）。
+    val refundSignal = merged.contains("退款") || merged.contains("退回")
+    if (refundSignal && refundNoise.none { merged.contains(it) }) {
+      val peer = incomingPeer(merged)
+      val merchant = if (pkg == ALIPAY) merchantFrom(merged) else ""
+      return PayEvent(
+        pkg, channel, cents, merchant, PayDirection.INCOME, title, merged, timestamp,
+        peer = peer, incomeType = "退款", channelDetail = "退款", isRefund = true,
+      )
+    }
 
     val isExpense = expenseWords.any { merged.contains(it) }
     val hasTransfer = merged.contains("转账")
@@ -138,7 +191,12 @@ object NotifyParser {
     return when {
       incomingTransfer || incomingPay -> {
         val peer = incomingPeer(merged)
-        PayEvent(pkg, channel, cents, peer, PayDirection.INCOME, title, merged, timestamp, peer = peer)
+        val channelDetail = inferChannelDetail(merged, incomingTransfer)
+        val incomeType = inferIncomeType(merged, channelDetail, incomingTransfer)
+        PayEvent(
+          pkg, channel, cents, peer, PayDirection.INCOME, title, merged, timestamp,
+          peer = peer, incomeType = incomeType, channelDetail = channelDetail,
+        )
       }
       outgoingTransfer -> {
         val peer = outgoingPeer(merged)

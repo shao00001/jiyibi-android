@@ -1,0 +1,61 @@
+name: 功能建议
+description: 提出新功能或改进建议
+title: "[建议] "
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        欢迎提出建议！本项目为本地优先的个人记账 App，新功能会优先考虑不申请网络权限、可离线使用的方案。
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: 使用场景
+      description: 你在什么场景下遇到什么问题？现有流程哪里不够用？
+      placeholder: 例如 每月整理微信 / 支付宝账单时……
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: 期望的功能
+      description: 希望 App 怎么做？描述具体界面与操作路径更好
+      placeholder: 例如 在设置页增加……
+    validations:
+      required: true
+
+  - type: dropdown
+    id: channel
+    attributes:
+      label: 相关渠道 / 场景
+      multiple: true
+      options:
+        - 微信付款 / 收款
+        - 支付宝付款 / 收款
+        - 好友聊天转账
+        - 拼多多等电商付款
+        - 账单导入
+        - 多钱包 / 转账
+        - 收款账本（客户 / 应收 / 日结）
+        - 存一笔 / 定期存钱
+        - 统计 / 预算 / 日历
+        - 其他
+    validations:
+      required: false
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: 替代方案（可选）
+      description: 你是否考虑过其他实现方式？或现在用什么办法绕过？
+    validations:
+      required: false
+
+  - type: textarea
+    id: extra
+    attributes:
+      label: 补充说明（可选）
+    validations:
+      required: false

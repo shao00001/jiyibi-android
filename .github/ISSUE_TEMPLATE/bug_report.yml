@@ -1,0 +1,106 @@
+name: 问题反馈
+description: 反馈自动记账漏记、误记、识别错误或其他使用问题
+title: "[问题] "
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        感谢反馈！本 App 依赖系统通知、无障碍读屏与端侧 OCR，识别效果受微信 / 支付宝版本与系统 ROM 影响。
+        提交前请先阅读 README 的「实测范围与已知限制」，确认遇到的问题不在已知限制范围内。
+
+  - type: input
+    id: device
+    attributes:
+      label: 手机机型
+      description: 例如 小米 15 / 24129PN74C
+      placeholder: 品牌 + 型号
+    validations:
+      required: true
+
+  - type: input
+    id: system
+    attributes:
+      label: 系统版本
+      description: 例如 HyperOS 4 / Android 15；请在系统设置里查看
+      placeholder: 系统名称与版本号
+    validations:
+      required: true
+
+  - type: input
+    id: app-version
+    attributes:
+      label: App 版本
+      description: versionName / versionCode（设置页信息或安装包文件名；debug 包请注明）
+      placeholder: 例如 1.0 (1)
+    validations:
+      required: true
+
+  - type: dropdown
+    id: category
+    attributes:
+      label: 问题类别
+      multiple: false
+      options:
+        - 自动记账漏记（该记的没记）
+        - 自动记账误记（不该记的记了）
+        - 金额识别错误
+        - 商户 / 转账对方识别错误
+        - 灵动岛提醒不弹出 / 显示异常
+        - 权限无法开启 / 授权后失效
+        - 收款 / 客户 / 应收相关
+        - 账单导入（微信 XLSX/CSV、支付宝 CSV）
+        - 存一笔 / 定期存钱计划
+        - 统计 / 预算 / 日历
+        - 其他
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: 复现步骤
+      description: 请按顺序描述操作路径，包括付款 / 收款发生在哪个 App 或页面
+      placeholder: |
+        1. 打开……
+        2. 在微信/拼多多完成付款……
+        3. 观察到……
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: 预期行为
+      placeholder: 你认为应该记成什么（金额、对方、分类、钱包）
+    validations:
+      required: true
+
+  - type: textarea
+    id: actual
+    attributes:
+      label: 实际行为
+      placeholder: 实际记下的结果，或完全没有反应
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: 日志与截图（可选但强烈建议）
+      description: |
+        可通过 adb 抓取 logcat，关注标签：`PayListener`（通知监听）、`IslandA11y`（无障碍读屏 / OCR，磁贴识屏行为的日志前缀为 `manual-ocr`）。
+        请粘贴关键日志片段，并附上支付成功页 / 收款页截图；涉及昵称、卡号等隐私信息可打码。
+      placeholder: 2027-01-01 12:00:00 IslandA11y: ocrLines: ...
+    validations:
+      required: false
+
+  - type: checkboxes
+    id: confirm
+    attributes:
+      label: 提交前确认
+      options:
+        - label: 我已阅读 README「实测范围与已知限制」，该问题不属于已知限制
+          required: true
+        - label: 我已确认同一笔交易没有被重复记录，且已在钱包余额中核对过
+          required: false

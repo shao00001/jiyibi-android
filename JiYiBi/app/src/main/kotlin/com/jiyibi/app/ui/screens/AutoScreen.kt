@@ -38,8 +38,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.jiyibi.app.data.ParseLog
+import com.jiyibi.app.data.ParseResult
 import com.jiyibi.app.ui.Rule
 import com.jiyibi.app.ui.Tag
 import com.jiyibi.app.ui.Tx
@@ -70,6 +73,9 @@ fun AutoScreen(
   onPickCategory: (Tx) -> Unit,
   onToggleRule: (Rule, Boolean) -> Unit,
   onRuleClick: (Rule) -> Unit,
+  onOpenReceipts: () -> Unit = {},
+  onOpenDaybook: () -> Unit = {},
+  onOpenQuickReceipt: () -> Unit = {},
 ) {
   var notice by remember { mutableStateOf<String?>(null) }
   var noticeTick by remember { mutableIntStateOf(0) }
@@ -79,6 +85,11 @@ fun AutoScreen(
     delay(2400)
     notice = null
   }
+
+  val context = LocalContext.current
+  LaunchedEffect(Unit) { ParseLog.ensureLoaded(context.applicationContext) }
+  var logExpanded by remember { mutableStateOf(false) }
+  val logs = ParseLog.observe()
 
   val today = rememberToday()
   val weekStart = today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
@@ -103,6 +114,24 @@ fun AutoScreen(
       Text(text = "自动记账", style = Ds.heading, color = Ds.inkStrong)
       Spacer(Modifier.height(4.dp))
       Text(text = "教一次，以后不用管", style = Ds.caption, color = Ds.inkSoft)
+    }
+
+    // 收款账本模式才出现的工具入口：快捷收款 / 日结 / 客户与应收。
+    if (com.jiyibi.app.ui.Ledger.receiptMode) {
+      Row(
+        modifier = Modifier.padding(horizontal = 24.dp).padding(top = 14.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+      ) {
+        GhostPill("快捷收款", onClick = onOpenQuickReceipt, modifier = Modifier.weight(1f), height = 40.dp)
+        GhostPill("日结", onClick = onOpenDaybook, modifier = Modifier.weight(1f), height = 40.dp)
+        val due = com.jiyibi.app.ui.Ledger.outstandingCents()
+        GhostPill(
+          text = if (due > 0) "待收 ¥${yuan(due)}" else "客户 / 应收",
+          onClick = onOpenReceipts,
+          modifier = Modifier.weight(1.2f),
+          height = 40.dp,
+        )
+      }
     }
 
     // Dark inversion card (DESIGN.md Harness polarity): white numerals on near-black.
@@ -187,7 +216,7 @@ fun AutoScreen(
             }
             Spacer(Modifier.height(14.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-              val canRemember = tx.canRemember
+              val canRemember = tx.canRemember && tx.kind == com.jiyibi.app.ui.TxKind.EXPENSE
               DarkPill(
                 text = if (canRemember) "对，记住它" else "对，就这样记",
                 onClick = {
@@ -243,11 +272,11 @@ fun AutoScreen(
       }
     }
 
-    SectionHeader(title = "已记住的商户", trailing = "${rules.size} 个")
+    SectionHeader(title = "已记住的规则", trailing = "${rules.size} 个")
     if (rules.isEmpty()) {
       FauxGlassCard(Modifier.padding(horizontal = 24.dp).fillMaxWidth()) {
         Text(
-          text = "还没有规则。确认待入账账单时打开「记住」开关，或点右上角「+ 新规则」手动添加。",
+          text = "还没有规则，点右上角「+ 新规则」添加。",
           style = Ds.small,
           color = Ds.inkSoft,
           modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
@@ -277,7 +306,7 @@ fun AutoScreen(
               Text(text = rule.merchant, style = Ds.bodyStrong, color = Ds.ink)
               Spacer(Modifier.height(2.dp))
               Text(
-                text = "→ ${rule.category} · 已自动入账 ${rule.hits} 次" + if (!rule.enabled) " · 已暂停" else "",
+                text = "→ ${if (rule.income) "收入 · " else ""}${rule.category} · 已自动入账 ${rule.hits} 次" + if (!rule.enabled) " · 已暂停" else "",
                 style = Ds.small,
                 color = Ds.inkSoft,
               )
@@ -288,5 +317,100 @@ fun AutoScreen(
         }
       }
     }
+
+    SectionHeader(
+      title = "识别日志",
+      mid = if (logs.isNotEmpty()) "${logs.size} 条" else null,
+      trailing = if (logs.isNotEmpty()) "清空" else null,
+      onTrailingClick = { ParseLog.clear() },
+    )
+    SurfaceCard(Modifier.padding(horizontal = 24.dp).padding(bottom = 10.dp)) {
+      Column(Modifier.padding(16.dp)) {
+        Row(
+          modifier = Modifier.fillMaxWidth().clickable { logExpanded = !logExpanded },
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          Text(text = "最近识别记录", style = Ds.bodyStrong, color = Ds.ink)
+          Spacer(Modifier.weight(1f))
+          Text(
+            text = "复制日志",
+            style = Ds.caption,
+            color = Ds.primary,
+            modifier = Modifier
+              .clip(RoundedCornerShape(8.dp))
+              .clickable {
+                val copied = ParseLog.copyToClipboard(context.applicationContext)
+                notice = if (copied > 0) "已复制 $copied 条识别记录" else "暂无记录可复制"
+                noticeTick += 1
+              }
+              .padding(horizontal = 6.dp, vertical = 4.dp),
+          )
+          Spacer(Modifier.width(10.dp))
+          DsIcon(DsIconKind.ChevronRight, Ds.inkMuted, Modifier.size(16.dp), strokeWidth = 2.0.dp)
+        }
+        AnimatedVisibility(visible = logExpanded) {
+          Column {
+            if (logs.isEmpty()) {
+              Text(
+                text = "还没有识别记录",
+                style = Ds.small,
+                color = Ds.inkSoft,
+                modifier = Modifier.padding(vertical = 8.dp),
+              )
+            } else {
+              logs.forEachIndexed { index, entry ->
+                if (index > 0) Hairline(Modifier.padding(vertical = 10.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                  Column(Modifier.weight(1f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                      Text(
+                        text = entry.title.ifEmpty { entry.app.ifEmpty { "未命名" } },
+                        style = Ds.bodyStrong,
+                        color = Ds.ink,
+                        maxLines = 1,
+                      )
+                      if (entry.app.isNotEmpty() && entry.app != entry.title) {
+                        Spacer(Modifier.width(8.dp))
+                        Text(text = entry.app, style = Ds.micro, color = Ds.inkSoft)
+                      }
+                    }
+                    Spacer(Modifier.height(2.dp))
+                    val meta = buildList {
+                      add(formatClock(entry.at))
+                      if (entry.source.isNotEmpty()) add(entry.source)
+                      if (entry.direction.isNotEmpty()) add(entry.direction)
+                    }.joinToString(" · ")
+                    val reasonLine = if (entry.reason.isNotEmpty()) "$meta · ${entry.reason}" else meta
+                    Text(text = reasonLine, style = Ds.small, color = Ds.inkSoft, maxLines = 1)
+                    if (entry.raw.isNotEmpty()) {
+                      Spacer(Modifier.height(2.dp))
+                      Text(text = entry.raw, style = Ds.micro, color = Ds.inkMuted, maxLines = 2)
+                    }
+                  }
+                  Spacer(Modifier.width(10.dp))
+                  Column(horizontalAlignment = Alignment.End) {
+                    if (entry.amountCents > 0) {
+                      Text(text = "¥${yuan(entry.amountCents)}", style = Ds.bodyStrong, color = Ds.ink)
+                    }
+                    Text(
+                      text = entry.result,
+                      style = Ds.chip,
+                      color = parseResultColor(entry.result),
+                    )
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
   }
+}
+
+private fun parseResultColor(result: String): Color = when (result) {
+  ParseResult.BOOKED, ParseResult.SILENT_INCOME, ParseResult.REFUND -> Ds.primary
+  ParseResult.PENDING -> Ds.headlineNavy
+  ParseResult.IGNORED -> Ds.inkSoft
+  else -> Ds.inkMuted
 }

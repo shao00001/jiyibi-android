@@ -172,15 +172,6 @@ fun SaveScreen(
         )
       }
     }
-    item {
-      Text(
-        text = "手动存下的只记在存钱罐里 · 定期存钱到点自动从钱包扣款，可随时退回",
-        style = Ds.micro,
-        color = Ds.inkSoft,
-        textAlign = TextAlign.Center,
-        modifier = Modifier.fillMaxWidth().padding(top = 26.dp),
-      )
-    }
   }
 }
 
