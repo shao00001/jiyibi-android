@@ -88,6 +88,9 @@ class IslandAccessibilityService : AccessibilityService() {
   private var payerPkg = ""
   /** 最近一个前台普通 App 的包名（微信出现之前的那个就是收银台的发起方）。 */
   private var lastOtherPkg = ""
+  /** 当前微信前台窗口的 Activity 类名：用来判断是否还停在支付流程页，退回聊天页等非支付页后不再截图。 */
+  @Volatile
+  private var currentWxCls = ""
   private var payScanPending = false
   private var lastScanText = ""
   private var lastWxEvtLogAt = 0L
@@ -172,6 +175,9 @@ class IslandAccessibilityService : AccessibilityService() {
           Log.d(TAG, "wxEvt cls=$cls")
         }
       }
+      if (e.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && cls.isNotEmpty()) {
+        currentWxCls = cls
+      }
       if (e.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && looksLikePayUi(cls)) {
         if (cls.contains("WXPayEntryActivity") || cls.contains("OrderHandlerUI") ||
           cls.contains("RemittanceAdapterUI") || cls.contains("RemittanceBusiUI")
@@ -197,6 +203,8 @@ class IslandAccessibilityService : AccessibilityService() {
       }
     } else if (e.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && isUserApp(pkg)) {
       lastOtherPkg = pkg
+      // 离开微信去了别的 App：本次支付流程已经结束，停止盯屏（避免在微信里停留很久后再回来）
+      if (payUiSeenAt != 0L) stopPayScan()
     }
     if (payUiSeenAt != 0L && (
       e.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED ||
@@ -309,6 +317,7 @@ class IslandAccessibilityService : AccessibilityService() {
 
   private fun scanWeChatPayScreen() {
     if (instance !== this || payUiSeenAt == 0L) return
+    if (isClearlyNonPayWeChatUi(currentWxCls)) return
     if (SystemClock.elapsedRealtime() - payUiSeenAt > PAY_SCAN_WINDOW_MS) {
       ParseLog.record(
         source = ParseSource.SCREEN,
@@ -361,6 +370,8 @@ class IslandAccessibilityService : AccessibilityService() {
     if (ocrBusy || payUiSeenAt == 0L) return
     val now = SystemClock.elapsedRealtime()
     if (now - lastOcrAt < OCR_INTERVAL_MS) return
+    // 已退回微信聊天 / 钱包首页等非支付页 → 不截图（只保留支付流程页内短暂的 OCR 窗口）
+    if (isClearlyNonPayWeChatUi(currentWxCls)) return
     if (!isWeChatForeground()) return
     ocrBusy = true
     lastOcrAt = now
@@ -793,6 +804,9 @@ class IslandAccessibilityService : AccessibilityService() {
 
   private fun looksLikePayUi(cls: String): Boolean = PAY_UI_CLASSES.any { cls.contains(it) }
 
+  /** 明确不属于支付流程的微信页面（聊天列表 / 会话 / 通讯录 / 钱包首页 / 朋友圈等）：命中后不读屏、不截图。 */
+  private fun isClearlyNonPayWeChatUi(cls: String): Boolean = cls.isNotEmpty() && NON_PAY_WECHAT_CLASSES.any { cls.contains(it) }
+
   /** 普通第三方 App（排除系统界面 / 桌面 / 输入法这类，避免把商户名猜错）。 */
   private fun isUserApp(pkg: String): Boolean {
     if (pkg.isEmpty() || pkg == packageName || pkg == WECHAT) return false
@@ -828,11 +842,11 @@ class IslandAccessibilityService : AccessibilityService() {
     private const val WECHAT = "com.tencent.mm"
 
     /** 看到微信收银台后，最多盯这么久找「支付成功」页。 */
-    private const val PAY_SCAN_WINDOW_MS = 90_000L
+    private const val PAY_SCAN_WINDOW_MS = 60_000L
     private const val PAY_SCAN_DEBOUNCE_MS = 120L
     /** 首张截图的延迟（等成功页画出来）与之后的 OCR 间隔（系统限速：两次截图请求间隔须 >333ms）。 */
     private const val OCR_FIRST_DELAY_MS = 200L
-    private const val OCR_INTERVAL_MS = 400L
+    private const val OCR_INTERVAL_MS = 600L
     /** 两次 takeScreenshot 请求的最小间隔（系统限速 333ms，留点余量）。 */
     private const val SHOT_MIN_GAP_MS = 360L
     /** 手动磁贴撞上自动截屏时的重试次数。 */
@@ -846,16 +860,24 @@ class IslandAccessibilityService : AccessibilityService() {
     private const val SAME_SUCCESS_PAGE_MS = 300_000L
 
     /**
-     * 微信支付/转账相关的 Activity 类名。
-     * 注意：拼多多内微信支付的界面实际是 `com.tencent.mm.plugin.lite.ui.WxaLiteAppTransparentLiteUI`
-     * （轻应用/Flutter 页）。WXPayEntryActivity → OrderHandlerUI → WxaLiteAppTransparentLiteUI 常在
-     * 200ms 内连续切换，系统会合并窗口事件，最后送到的往往是 WxaLiteAppTransparentLiteUI，所以它必须在内。
-     * RemittanceAdapterUI / RemittanceBusiUI 是微信「给好友转账」的金额输入/确认页（真机 22:28 实测），
-     * 先纳入触发名单用于采集转账成功页的 OCR 文案。
+     * 微信支付/转账相关的 Activity 类名——只保留真机确认过的「支付流程页」，不再用宽泛的
+     * `WxaLiteApp` / `WalletIndexUI` / `WalletPay` / `PayResult` 做包含匹配：否则只是打开
+     * 微信钱包首页或任意轻应用/小程序页也会被当成收银台进入盯屏，导致在非支付页持续截图。
+     *  · 拼多多内微信支付（真机）：WXPayEntryActivity → OrderHandlerUI →
+     *    `com.tencent.mm.plugin.lite.ui.WxaLiteAppTransparentLiteUI`（轻应用/Flutter 成功页），
+     *    200ms 内连续切换、系统合并事件后最后送到的是 WxaLiteAppTransparentLiteUI；
+     *  · 微信「给好友转账」（真机）：RemittanceAdapterUI / RemittanceBusiUI 金额输入/确认页。
+     * 如后续真机采样发现收款成功页等其他类名，再按 docs/真机采样指南.md 确认后加入。
      */
     private val PAY_UI_CLASSES = listOf(
-      "WXPayEntryActivity", "OrderHandlerUI", "WalletPay", "PayResult", "WalletIndexUI", "WxaLiteApp",
+      "WXPayEntryActivity", "OrderHandlerUI", "WxaLiteAppTransparentLiteUI",
       "RemittanceBusiUI", "RemittanceAdapterUI",
+    )
+
+    /** 微信里明确不是支付流程的页面：盯屏窗口内退到这些页面就不再截图/读屏。 */
+    private val NON_PAY_WECHAT_CLASSES = listOf(
+      "LauncherUI", "ChattingUI", "AddressUI", "ContactsUI", "WalletIndexUI", "WalletOffline",
+      "SnsTimeLineUI", "SnsCommentDetailUI", "SnsUploadUI", "SelectContactUI", "WxaLiteAppUI",
     )
 
     @Volatile

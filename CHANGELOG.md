@@ -4,6 +4,14 @@
 
 > 当前版本号见 `JiYiBi/app/build.gradle.kts`（`versionName` / `versionCode`）。
 
+## [Unreleased]
+
+### Fixed
+- 修复在微信钱包首页、小程序/轻应用等**非支付页面**也会进入读屏盯屏并持续截图的问题：
+  - `PAY_UI_CLASSES` 收窄为真机确认的支付流程类名（`WXPayEntryActivity` / `OrderHandlerUI` / `WxaLiteAppTransparentLiteUI` / `RemittanceBusiUI` / `RemittanceAdapterUI`），移除宽泛的 `WalletIndexUI` / `WxaLiteApp` / `WalletPay` / `PayResult`；
+  - 盯屏窗口内一旦窗口切回微信聊天 / 通讯录 / 钱包首页 / 朋友圈等非支付页，或切到其他 App，立即停止截图与读屏；
+  - OCR 截图间隔 400ms → 600ms，盯屏窗口 90s → 60s，减少支付流程内的截屏次数。
+
 ## [1.1.0] - 2027-01-02
 
 ### Added
